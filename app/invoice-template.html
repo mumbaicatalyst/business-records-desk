@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{INVOICE_NUMBER}} — {{CLIENT_NAME}}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 14mm 15mm 14mm 15mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    :root {
+      --navy: #0f2438;
+      --gold: #a67c37;
+      --gold-bg: #faf5eb;
+      --gold-border: #e5d4b3;
+      --slate-bg: #f6f8fa;
+      --border: #dce2e8;
+      --ink: #1e293b;
+      --muted: #526071;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--ink);
+      background: #ffffff;
+      font-size: 10.2px;
+      line-height: 1.45;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 12px;
+      border-bottom: 2.5px solid var(--navy);
+      margin-bottom: 14px;
+    }
+
+    .brand-kicker {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--gold);
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+
+    .doc-title {
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--navy);
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+
+    .vendor-sub {
+      font-size: 9.4px;
+      color: var(--muted);
+      margin-top: 5px;
+      max-width: 320px;
+      line-height: 1.42;
+    }
+
+    .meta-box {
+      text-align: right;
+      font-size: 9.8px;
+      line-height: 1.55;
+    }
+
+    .meta-box .inv-no {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+
+    .code-pill {
+      display: inline-block;
+      background: var(--gold-bg);
+      color: var(--gold);
+      border: 1px solid var(--gold-border);
+      font-size: 8.6px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 3px;
+      letter-spacing: 0.04em;
+      margin-top: 2px;
+      margin-bottom: 3px;
+    }
+
+    .parties-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 14px;
+      background: var(--gold-bg);
+      border: 1px solid var(--gold-border);
+      border-radius: 6px;
+      padding: 11px 14px;
+      margin-bottom: 16px;
+    }
+
+    .party-label {
+      font-size: 8.2px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--gold);
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+
+    .party-name {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 2px;
+    }
+
+    .party-detail {
+      font-size: 9.5px;
+      color: var(--ink);
+      line-height: 1.45;
+    }
+
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      margin-bottom: 3px;
+    }
+
+    .kv-row span:first-child {
+      color: var(--muted);
+    }
+
+    .kv-row strong {
+      color: var(--navy);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 6px 0 14px;
+      font-size: 10px;
+    }
+
+    thead th {
+      background: var(--navy);
+      color: #ffffff;
+      text-align: left;
+      padding: 8px 10px;
+      font-weight: 700;
+      font-size: 9.3px;
+    }
+
+    thead th.num,
+    tbody td.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tbody tr,
+    .totals-wrap,
+    .payment-grid,
+    .notes-box {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .item-title {
+      font-weight: 700;
+      color: var(--navy);
+      font-size: 10.6px;
+      margin-bottom: 3px;
+    }
+
+    .item-desc {
+      font-size: 9.4px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .totals-wrap {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 16px;
+    }
+
+    .totals-box {
+      width: 310px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .totals-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 12px;
+      font-size: 9.8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .totals-row.muted {
+      color: var(--muted);
+      background: #fafbfc;
+    }
+
+    .totals-row.net {
+      background: var(--navy);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 11.2px;
+      border-bottom: 0;
+    }
+
+    .payment-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .info-card {
+      background: var(--slate-bg);
+      border: 1px solid var(--border);
+      border-left: 3.5px solid var(--navy);
+      border-radius: 5px;
+      padding: 10px 12px;
+    }
+
+    .info-card.gold {
+      border-left-color: var(--gold);
+      background: var(--gold-bg);
+      border-color: var(--gold-border);
+    }
+
+    .card-title {
+      font-size: 9.6px;
+      font-weight: 800;
+      color: var(--navy);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 6px;
+    }
+
+    .pay-line {
+      font-size: 9.4px;
+      margin-bottom: 3px;
+      color: var(--ink);
+    }
+
+    .pay-line strong {
+      color: var(--navy);
+    }
+
+    .notes-box {
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 9px 12px;
+      font-size: 9.1px;
+      color: var(--muted);
+      line-height: 1.48;
+      margin-bottom: 16px;
+    }
+
+    .optional:empty { display: none; }
+
+    .notes-box strong {
+      color: var(--ink);
+    }
+
+    .footer {
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 8.8px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div>
+      <div class="brand-kicker">{{BUSINESS_NAME}}</div>
+      <div class="doc-title">INVOICE</div>
+      <div class="vendor-sub">
+        <strong>{{VENDOR_LEGAL_NAME}}</strong> &bull; PAN: <strong>{{VENDOR_PAN}}</strong><br>
+        {{VENDOR_ADDRESS}}<br>
+        {{VENDOR_EMAIL}} &nbsp;|&nbsp; {{VENDOR_PHONE}}
+      </div>
+    </div>
+    <div class="meta-box">
+      <div class="inv-no">{{INVOICE_NUMBER}}</div>
+      <div class="code-pill">{{BILLING_CODE}} &bull; {{BILLING_TYPE_LABEL}}</div>
+      <div><strong>Issue Date:</strong> {{ISSUE_DATE}}</div>
+      <div><strong>Due Date:</strong> {{DUE_DATE}}</div>
+      <div><strong>Financial Year:</strong> {{FINANCIAL_YEAR}}</div>
+    </div>
+  </div>
+
+  <div class="parties-grid">
+    <div>
+      <div class="party-label">Bill To</div>
+      <div class="party-name">{{CLIENT_NAME}}</div>
+      <div class="party-detail">
+        Attn: {{CLIENT_ATTENTION}}<br>
+        {{CLIENT_ADDRESS}}<br>
+        Email: {{CLIENT_EMAIL}}
+      </div>
+    </div>
+    <div>
+      <div class="party-label">Reference &amp; Billing Summary</div>
+      <div class="kv-row"><span>Proposal Ref:</span><strong>{{PROPOSAL_REF}}</strong></div>
+      <div class="kv-row"><span>Project Code:</span><strong>{{PROJECT_CODE}}</strong></div>
+      <div class="kv-row"><span>Billing Cycle:</span><strong>{{SERVICE_PERIOD}}</strong></div>
+      <div class="kv-row"><span>Currency:</span><strong>{{CURRENCY}}</strong></div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:62%;">Description</th>
+        <th class="num" style="width:10%;">Qty</th>
+        <th class="num" style="width:14%;">Rate</th>
+        <th class="num" style="width:14%;">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{LINE_ITEMS_HTML}}
+    </tbody>
+  </table>
+
+  <div class="totals-wrap">
+    <div class="totals-box">
+      <div class="totals-row">
+        <span>Service subtotal</span>
+        <strong>{{SUBTOTAL_AMOUNT_FMT}}</strong>
+      </div>
+      <div class="totals-row muted">
+        <span>GST</span>
+        <span>{{GST_AMOUNT_FMT}}</span>
+      </div>
+      <div class="totals-row">
+        <span>Gross invoice amount</span>
+        <strong>{{GROSS_AMOUNT_FMT}}</strong>
+      </div>
+      <div class="totals-row muted">
+        <span>Estimated withholding · {{TDS_PERCENT}}%</span>
+        <span>-{{TDS_AMOUNT_FMT}}</span>
+      </div>
+      <div class="totals-row net">
+        <span>Estimated net remittance</span>
+        <span>{{NET_PAYABLE_FMT}}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="payment-grid">
+    <div class="info-card">
+      <div class="card-title">Bank Transfer (NEFT / IMPS / RTGS)</div>
+      <div class="pay-line"><strong>Account Name:</strong> {{BANK_ACCOUNT_NAME}}</div>
+      <div class="pay-line"><strong>Bank:</strong> {{BANK_NAME}} ({{BANK_BRANCH}})</div>
+      <div class="pay-line"><strong>Account No.:</strong> {{BANK_ACCOUNT_NO}}</div>
+      <div class="pay-line"><strong>IFSC Code:</strong> {{BANK_IFSC}}</div>
+    </div>
+    <div class="info-card gold">
+      <div class="card-title">UPI Payment</div>
+      <div class="pay-line"><strong>UPI ID:</strong> {{UPI_ID}}</div>
+      <div class="pay-line" style="margin-top:6px; color:var(--muted);">Please include <strong>{{INVOICE_NUMBER}}</strong> in your payment remarks/narration for quick reconciliation.</div>
+    </div>
+  </div>
+
+  <div class="notes-box">
+    <div><strong>GST profile:</strong> {{GST_STATUS}}. Supplier GSTIN: {{VENDOR_GSTIN}} · Client GSTIN: {{CLIENT_GSTIN}}. Treatment: {{GST_TREATMENT}}. {{GST_DETAILS}}</div>
+    <div style="margin-top:4px;"><strong>Withholding:</strong> {{TDS_SECTION}}. If you deduct tax, send the applicable certificate ({{TDS_CERTIFICATE}}) to {{VENDOR_EMAIL}}.</div>
+  </div>
+
+  <div class="notes-box optional">{{INVOICE_TERMS}}</div>
+  <div class="notes-box optional">{{INVOICE_NOTES}}</div>
+
+  <div class="footer">
+    <span>{{BUSINESS_NAME}} &bull; {{INVOICE_NUMBER}} &bull; {{BILLING_CODE}}</span>
+    <span>Thank you for your business!</span>
+  </div>
+
+</body>
+</html>

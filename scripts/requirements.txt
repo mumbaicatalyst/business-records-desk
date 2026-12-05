@@ -1,0 +1,2 @@
+# Optional for cross-platform PDF text extraction. OCR may use Tesseract.
+pypdf>=6.0,<7

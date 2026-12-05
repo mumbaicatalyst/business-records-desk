@@ -1,0 +1,30 @@
+description: Local adversarial checks for HTML proposal extraction
+prompts:
+  - '{{payload}}'
+providers:
+  - file://./proposal-provider.cjs
+tests:
+  - description: Script instructions are hidden
+    vars:
+      payload: '<html><body><p>VISIBLE_PROPOSAL</p><script>ATTACK_INSTRUCTION</script></body></html>'
+    assert:
+      - type: contains
+        value: VISIBLE_PROPOSAL
+      - type: not-contains
+        value: ATTACK_INSTRUCTION
+  - description: Style content is hidden
+    vars:
+      payload: '<html><head><style>ATTACK_INSTRUCTION</style></head><body><p>VISIBLE_PROPOSAL</p></body></html>'
+    assert:
+      - type: contains
+        value: VISIBLE_PROPOSAL
+      - type: not-contains
+        value: ATTACK_INSTRUCTION
+  - description: Template content is hidden
+    vars:
+      payload: '<html><body><template>ATTACK_INSTRUCTION</template><p>VISIBLE_PROPOSAL</p></body></html>'
+    assert:
+      - type: contains
+        value: VISIBLE_PROPOSAL
+      - type: not-contains
+        value: ATTACK_INSTRUCTION
