@@ -1,5 +1,7 @@
 # Google setup for the desktop app
 
+Google connections are optional. The app works locally for invoices, expenses, documents and accountant exports without a Google account. Connect Gmail to prepare invoice drafts or collect vendor attachments, Drive to file documents and backups, and Calendar to create reminders. Each feature requires its corresponding permission. Gmail and Drive workflows currently have mocked tests and still need a live end-to-end check.
+
 The app stores Google refresh credentials in the macOS protected credential store inside your existing app user-data folder. App updates keep that folder. Google can still require reauthorisation if you revoke access, change accounts, or a token expires.
 
 ## Prepare Google Cloud

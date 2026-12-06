@@ -2,7 +2,7 @@
 
 A desktop tool for small businesses to organize invoicing, expenses and supporting records and prepare exports for their accountant or tax adviser. India is the initial focus; US and UK invoicing and tax support are planned.
 
-The app is a local, single-user project under development. It helps prepare records for an adviser, and does not submit tax returns. Review tax treatment and exports with a qualified adviser. The current build is a release candidate and has not yet completed its security and distribution checks.
+The app is a local, single-user project under development. It helps prepare records for an adviser, and does not submit tax returns. Review tax treatment and exports with a qualified adviser. This is an early preview with known limitations described in the release notes.
 
 ## First steps
 
@@ -12,6 +12,20 @@ The app is a local, single-user project under development. It helps prepare reco
 4. Optionally connect Google services from the desktop app. Each user creates and supplies their own Google Cloud OAuth desktop credentials. Read [Google setup](GOOGLE_SETUP.md) before connecting.
 
 India is the first invoicing jurisdiction. The US calendar-year report is an export period, while US and UK tax and invoicing rules remain planned work.
+
+## What you need
+
+For local use, install the desktop app and Python 3, then enter your business details in Settings. You can add clients, invoices, expenses and documents and prepare accountant exports without connecting Google or adding an AI API key. Python supports local document extraction and backups. Optional PDF text extraction also uses the separately installed `pypdf` package.
+
+| Optional connection | What it enables | What you provide |
+| --- | --- | --- |
+| Gmail drafts | Prepare an invoice email with the PDF attached for your review. | A Google Cloud desktop OAuth client and Gmail permission. |
+| Gmail invoice collection | Retrieve supported vendor attachments for review in Documents. | The same OAuth setup, Gmail read permission and a Gmail label. |
+| Google Drive | Save invoice and contract files, or create a Drive backup. | The same OAuth setup and Drive permission. |
+| Google Calendar | Add invoice due-date reminders. | The same OAuth setup and Calendar permission. |
+| AI extraction in source development | Request an optional extraction from a supported AI provider. | Your own provider key and model in a private `.env` file. Packaged-app configuration remains unverified. |
+
+Connect only the services you want to use. The [Google setup guide](GOOGLE_SETUP.md) explains how to create a desktop OAuth client, select permissions and connect an account. Live Google behavior still requires end-to-end verification.
 
 ## Setup and development
 
