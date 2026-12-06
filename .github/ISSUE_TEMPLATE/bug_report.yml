@@ -1,0 +1,32 @@
+name: Bug report
+description: Report a reproducible problem with the app
+title: "Bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please use fictional data. Do not include real invoices, financial records, credentials or personal information.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe what you expected and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal example using fictional data.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version and operating system
+      placeholder: e.g. 0.3.0 preview, macOS on Apple Silicon
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional context
+      description: Add redacted errors or synthetic screenshots if they help.

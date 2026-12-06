@@ -4,6 +4,28 @@ A desktop tool for small businesses to organize invoicing, expenses and supporti
 
 The app is a local, single-user project under development. It helps prepare records for an adviser, and does not submit tax returns. Review tax treatment and exports with a qualified adviser. This is an early preview with known limitations described in the release notes.
 
+## See how it works
+
+The screenshots use fictional businesses and transactions. They show the current interface with an example dataset.
+
+### Overview
+
+See invoiced revenue, operating expenses and outstanding amounts for a selected period. The attention list highlights drafts and unpaid bills that need review.
+
+![Overview with example revenue, expenses and items needing attention](docs/screenshots/overview.png)
+
+### Invoices and collections
+
+Create and review drafts, record payments and withholding, and see the remaining balance. The example shows a draft and a partially paid invoice.
+
+![Invoice list showing a draft and a partially paid invoice](docs/screenshots/invoices.png)
+
+### Reports and accountant handoff
+
+Review revenue and expenses, then export transaction, ledger and client-allocation CSVs or accountant workpapers for an Indian financial year or a US calendar year. Exports should be reviewed with your adviser.
+
+![Reports showing financial summaries and accountant export options](docs/screenshots/reports.png)
+
 ## Download the macOS preview
 
 Download the Apple Silicon disk image from the [preview release](https://github.com/mumbaicatalyst/business-records-desk/releases/tag/v0.3.0-preview.1). Open the disk image and copy Business Records Desk to Applications. Python 3 is required separately for extraction and backup functions. The preview is unsigned and not notarized, so macOS may warn or prevent it from opening. Windows, Linux and Intel Mac builds have not been verified.
@@ -45,7 +67,7 @@ npm run desktop
 
 Optional offline proposal-import security checks use a separately installed Promptfoo CLI. From the project directory run `promptfoo eval -c security-tests/promptfooconfig.yaml --no-progress-bar --no-write`. The cases use synthetic HTML and run the local parser without contacting an AI provider.
 
-Run the application through Electron, which protects its local service with a per-launch token. To build a macOS installer use `npm run desktop:dist`. Python must currently be installed separately. macOS signing, notarization and clean-install verification are pending. Windows and Linux releases will follow platform-specific testing.
+Run the application through Electron, which protects its local service with a per-launch token. To build a macOS installer use `npm run desktop:dist`. Python must currently be installed separately. The unsigned Apple Silicon build was opened from a copied disk-image app with an empty test profile on one Mac. Signing, notarization and broader clean-system testing remain open. Windows and Linux releases will follow platform-specific testing.
 
 Google access is optional. Gmail, Drive and Calendar require the corresponding APIs and a user-supplied Google OAuth desktop client. Source-based development can configure optional AI extraction with a provider key and model in a private `.env` file. Packaged-app AI key setup has not yet been verified. Never commit credentials. Local entry works without these services.
 
@@ -63,6 +85,8 @@ See [release notes](RELEASE_NOTES.md) and [roadmap](ROADMAP.md). Confirm invoice
 
 For support, contact mumbaicatalyst@gmail.com. Please send security reports privately as described in [SECURITY.md](SECURITY.md).
 
+Found a bug or have an idea? [Open an issue](https://github.com/mumbaicatalyst/business-records-desk/issues/new/choose). Code contributions and documentation improvements are welcome. Start with the [contribution guide](CONTRIBUTING.md) and the [open issues](https://github.com/mumbaicatalyst/business-records-desk/issues).
+
 ## Contributing and license
 
-See [contribution guidance](CONTRIBUTING.md), [third-party notices](THIRD_PARTY_NOTICES.md), and [MIT license](LICENSE). The candidate needs an owner review of third-party and template rights before publication.
+See [contribution guidance](CONTRIBUTING.md), [third-party notices](THIRD_PARTY_NOTICES.md), and [MIT license](LICENSE). The public preview includes a supplied invoice template whose redistribution rights are still being reviewed.

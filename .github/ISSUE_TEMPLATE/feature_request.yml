@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an improvement
+title: "Feature: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to accomplish?
+      description: Explain the problem and who experiences it. Use fictional examples.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed improvement
+      description: Describe your idea and any alternatives considered.
+    validations:
+      required: true
