@@ -4,6 +4,10 @@ A desktop tool for small businesses to organize invoicing, expenses and supporti
 
 The app is a local, single-user project under development. It helps prepare records for an adviser, and does not submit tax returns. Review tax treatment and exports with a qualified adviser. This is an early preview with known limitations described in the release notes.
 
+## Download the macOS preview
+
+Download the Apple Silicon disk image from the [preview release](https://github.com/mumbaicatalyst/business-records-desk/releases/tag/v0.3.0-preview.1). Open the disk image and copy Business Records Desk to Applications. Python 3 is required separately for extraction and backup functions. The preview is unsigned and not notarized, so macOS may warn or prevent it from opening. Windows, Linux and Intel Mac builds have not been verified.
+
 ## First steps
 
 1. Open Settings and enter your business name, invoice prefix and the details you want to include on invoices. New workspaces start empty.
