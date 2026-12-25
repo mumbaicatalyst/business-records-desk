@@ -1,5 +1,8 @@
 # Business Records Desk
 
+[![Tests & Security](https://github.com/mumbaicatalyst/business-records-desk/actions/workflows/tests.yml/badge.svg)](https://github.com/mumbaicatalyst/business-records-desk/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
+
 **Stop paying for bloated accounting SaaS. Turn Claude, Antigravity, Gemini CLI, Cursor, or ChatGPT into your private, deterministic, double-entry accounting workspace—with interactive Apache ECharts analytics.**
 
 Business Records Desk is a local-first accounting ledger and **Model Context Protocol (MCP)** server backed by SQLite, fixed-precision `BigInt` math, and an interactive **MCP App** analytics dashboard. Pair it with the Gmail, Google Drive, and Calendar plugins you already use in your AI client, or run the optional Electron desktop UI on the exact same SQLite database.
