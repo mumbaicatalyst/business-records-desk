@@ -1,0 +1,33 @@
+{
+  "id": "us-2026",
+  "country": "US",
+  "currency": "USD",
+  "tax_year": "2026",
+  "period_start": "2026-01-01",
+  "period_end": "2026-12-31",
+  "version": "1.0.0",
+  "review_status": "template-verify-with-ca",
+  "owner_ca_confirmation_required": true,
+  "reminders": [
+    "Confirm state sales/use tax nexus and whether services are taxable in the client's state with your CPA.",
+    "Collect W-9 from US contractors and W-8BEN / W-8BEN-E from non-US contractors before paying.",
+    "Review 1099-NEC / 1099-K reporting obligations with your CPA at year-end.",
+    "Keep separate receipts, business purpose, and attendee notes for business meals and travel."
+  ],
+  "expense_classification_hints": {
+    "opex_examples": [
+      "software subscriptions",
+      "cloud hosting",
+      "client travel",
+      "business meals",
+      "office supplies",
+      "contractor fees",
+      "advertising"
+    ],
+    "capex_examples": [
+      "computer equipment",
+      "camera or studio gear",
+      "office furniture"
+    ]
+  }
+}

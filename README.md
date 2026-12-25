@@ -1,92 +1,150 @@
 # Business Records Desk
 
-A desktop tool for small businesses to organize invoicing, expenses and supporting records and prepare exports for their accountant or tax adviser. India is the initial focus; US and UK invoicing and tax support are planned.
+**Stop paying for bloated accounting SaaS. Turn Claude, Antigravity, Gemini CLI, Cursor, or ChatGPT into your private, deterministic, double-entry accounting workspace—with interactive Apache ECharts analytics.**
 
-The app is a local, single-user project under development. It helps prepare records for an adviser, and does not submit tax returns. Review tax treatment and exports with a qualified adviser. This is an early preview with known limitations described in the release notes.
+Business Records Desk is a local-first accounting ledger and **Model Context Protocol (MCP)** server backed by SQLite, fixed-precision `BigInt` math, and an interactive **MCP App** analytics dashboard. Pair it with the Gmail, Google Drive, and Calendar plugins you already use in your AI client, or run the optional Electron desktop UI on the exact same SQLite database.
 
-## See how it works
+- **AI is the interface, deterministic code is the ledger:** The AI drafts proposals, prepares invoices, reconciles bank CSVs, and answers financial questions—while deterministic Node + SQLite code enforces balanced double-entry journals, monotonic invoice numbering, and cryptographic integrity.
+- **Zero lock-in, $0/month, 100% local:** Your books live in one folder (`accounts.sqlite` + original PDFs). No cloud account required.
+- **Human-in-the-loop by design:** No AI can silently issue an invoice, cancel a bill, change your bank/UPI details, or send an email. Every high-risk action requires direct human approval via MCP form elicitation or a local browser approval page.
 
-The screenshots use fictional businesses and transactions. They show the current interface with an example dataset.
+---
 
-### Overview
+## Interactive Analytics Dashboard (MCP App + Apache ECharts)
 
-See invoiced revenue, operating expenses and outstanding amounts for a selected period. The attention list highlights drafts and unpaid bills that need review.
+Ask your AI *"Open my accounting analytics dashboard"* (or launch **Accounting Analytics** from the side pane / sidebar) to render live, offline interactive charts directly inside your chat workspace:
 
-![Overview with example revenue, expenses and items needing attention](docs/screenshots/overview.png)
+![Interactive Apache ECharts Analytics Dashboard with synthetic demo data](docs/screenshots/analytics-dashboard.png)
 
-### Invoices and collections
+- **6 live charts:** Monthly Revenue vs. OPEX & Net Profit, Money-Flow Sankey (Clients → Revenue → OPEX / Profit), Client Profitability, Expense Breakdown, Receivables Aging, and India Tax Thresholds (GST ₹20L & 44ADA ₹75L).
+- **Interactive controls:** Toggle **Accrual vs. Cash** basis live, refresh straight from SQLite, and click **Ask AI for Insights** to jump back into chat.
 
-Create and review drafts, record payments and withholding, and see the remaining balance. The example shows a draft and a partially paid invoice.
+### Out-of-Band Human Approval (Works in Every AI Client)
 
-![Invoice list showing a draft and a partially paid invoice](docs/screenshots/invoices.png)
+When you ask your AI to issue an invoice, cancel an invoice, issue a credit note, lock a period, or change bank/UPI details, the server opens a private single-use loopback approval page (`127.0.0.1`) with CSRF protection and a 5-minute TTL—so even a prompt-injected model cannot approve its own action:
 
-### Reports and accountant handoff
+![Local loopback browser approval page for invoice issuance](docs/screenshots/browser-approval.png)
 
-Review revenue and expenses, then export transaction, ledger and client-allocation CSVs or accountant workpapers for an Indian financial year or a US calendar year. Exports should be reviewed with your adviser.
+---
 
-![Reports showing financial summaries and accountant export options](docs/screenshots/reports.png)
+## Quick Start (60 Seconds)
 
-## Download the macOS preview
+### Option 1: Try the Live Demo First (Fictional Sample Data)
 
-Download the Apple Silicon disk image from the [preview release](https://github.com/mumbaicatalyst/business-records-desk/releases/tag/v0.3.0-preview.1). Open the disk image and copy Business Records Desk to Applications. Python 3 is required separately for extraction and backup functions. The preview is unsigned and not notarized, so macOS may warn or prevent it from opening. Windows, Linux and Intel Mac builds have not been verified.
+No setup required—launch a pre-seeded synthetic workspace (`Northstar Studio (Demo)`) with clients, multi-currency invoices, expenses, and analytics:
 
-## First steps
-
-1. Open Settings and enter your business name, invoice prefix and the details you want to include on invoices. New workspaces start empty.
-2. Add a client or upload a proposal and confirm the customer. Record expenses and attach supporting documents as needed.
-3. Prepare an invoice draft, review its details and issue it only after checking it. Use Reports to prepare an accountant export and Settings to make a backup.
-4. Optionally connect Google services from the desktop app. Each user creates and supplies their own Google Cloud OAuth desktop credentials. Read [Google setup](GOOGLE_SETUP.md) before connecting.
-
-India is the first invoicing jurisdiction. The US calendar-year report is an export period, while US and UK tax and invoicing rules remain planned work.
-
-## What you need
-
-For local use, install the desktop app and Python 3, then enter your business details in Settings. You can add clients, invoices, expenses and documents and prepare accountant exports without connecting Google or adding an AI API key. Python supports local document extraction and backups. Optional PDF text extraction also uses the separately installed `pypdf` package.
-
-| Optional connection | What it enables | What you provide |
-| --- | --- | --- |
-| Gmail drafts | Prepare an invoice email with the PDF attached for your review. | A Google Cloud desktop OAuth client and Gmail permission. |
-| Gmail invoice collection | Retrieve supported vendor attachments for review in Documents. | The same OAuth setup, Gmail read permission and a Gmail label. |
-| Google Drive | Save invoice and contract files, or create a Drive backup. | The same OAuth setup and Drive permission. |
-| Google Calendar | Add invoice due-date reminders. | The same OAuth setup and Calendar permission. |
-| AI extraction in source development | Request an optional extraction from a supported AI provider. | Your own provider key and model in a private `.env` file. Packaged-app configuration remains unverified. |
-
-Connect only the services you want to use. The [Google setup guide](GOOGLE_SETUP.md) explains how to create a desktop OAuth client, select permissions and connect an account. Live Google behavior still requires end-to-end verification.
-
-## Setup and development
-
-Install Node.js 24 or newer and Python 3.9 or newer. From the project directory:
-
-```sh
-npm ci
-python3 -m pip install -r scripts/requirements.txt # optional PDF text extraction
-npm test
-python3 -m unittest discover -s tests -p 'test_*.py'
-npm run desktop
+```bash
+git clone https://github.com/mumbaicatalyst/business-records-desk.git
+cd business-records-desk
+npm ci && npm ci --prefix mcp && npm run build:ui --prefix mcp
+node mcp/bin/cli.mjs --demo
 ```
 
-Optional offline proposal-import security checks use a separately installed Promptfoo CLI. From the project directory run `promptfoo eval -c security-tests/promptfooconfig.yaml --no-progress-bar --no-write`. The cases use synthetic HTML and run the local parser without contacting an AI provider.
+### Option 2: Connect to Claude Desktop, Antigravity, Gemini CLI, or Cursor
 
-Run the application through Electron, which protects its local service with a per-launch token. To build a macOS installer use `npm run desktop:dist`. Python must currently be installed separately. The unsigned Apple Silicon build was opened from a copied disk-image app with an empty test profile on one Mac. Signing, notarization and broader clean-system testing remain open. Windows and Linux releases will follow platform-specific testing.
+Add this to your MCP client configuration (replace `/absolute/path/to/business-records-desk` and choose any folder for your books—it will be created automatically on first run):
 
-Google access is optional. Gmail, Drive and Calendar require the corresponding APIs and a user-supplied Google OAuth desktop client. Source-based development can configure optional AI extraction with a provider key and model in a private `.env` file. Packaged-app AI key setup has not yet been verified. Never commit credentials. Local entry works without these services.
+```json
+{
+  "mcpServers": {
+    "accounting": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/business-records-desk/mcp/bin/cli.mjs",
+        "--data-dir",
+        "~/accounting-books"
+      ]
+    }
+  }
+}
+```
 
-## Implemented workflow
+> **Auditor / Read-Only Mode:** Add `"--read-only"` to `args` to omit every mutating tool from the MCP schema—ideal for daily Q&A or letting an accountant query your books safely.
 
-Tests exercise financial-year invoice numbering, review and issue, supplied template validation, preserved issued PDFs and JSON, configurable tax and withholding information, partial payments, recurring drafts, proposal milestone review, expense entry, and accountant workpapers. Settings offers a local backup; the backup and restore scripts preserve database and referenced documents. Gmail draft and Drive functions have automated mocked integration tests; an actual account setup and end-to-end check are still required. Real-world results require human review.
+### Client Compatibility
 
-## Data and backups
+| AI Client | Connection Mode | Setup Effort | Notes |
+|---|---|---|---|
+| **Google Antigravity** | Local `stdio` + Native MCP App | Instant | Renders the ECharts dashboard inline, in the side pane, or full-page sidebar. |
+| **Claude Desktop / Claude Code** | Local `stdio` | Instant | Uses local browser approval links automatically for `issue_invoice`. |
+| **Gemini CLI / Cursor / Windsurf** | Local `stdio` | Instant | Full toolset + local browser approval links. |
+| **ChatGPT Web / Mobile (Developer Mode)** | Self-hosted HTTPS Streamable HTTP | ~10 min | See [Remote & ChatGPT Setup](docs/REMOTE_CHATGPT_SETUP.md). |
+| **Consumer Gemini Web (`gemini.google.com`)** | Not yet supported by Google | — | Use Antigravity or Gemini CLI instead. |
 
-Desktop data is in the OS application-data folder under `Business Records Desk/data` (on macOS, `~/Library/Application Support/Business Records Desk/data`). Backups contain private information. To restore a backup into a new directory: `python3 scripts/restore_local.py BACKUP.zip NEW_DATA_DIRECTORY`. Do not overwrite existing data. Credentials are separate from the records backup and must be reconnected on a new device.
+---
 
-## Limitations and roadmap
+## What You Can Ask Your AI (Prompt Cookbook)
 
-See [release notes](RELEASE_NOTES.md) and [roadmap](ROADMAP.md). Confirm invoice and tax requirements with a qualified adviser. Run a security review before production use or public distribution.
+1. **First-run setup (no UI needed):** *"Set up my workspace: Acme Studio, US LLC, base currency USD, invoice prefix ACM."*
+2. **Monday morning CEO pulse:** *"Open my accounting analytics dashboard and tell me what needs my attention over the next 30 days."*
+3. **Proposals & milestones:** *"Create a draft USD proposal for Harbor Logistics with 2 milestones ($2,000 kickoff, $2,000 launch), then mark it signed once I confirm."*
+4. **Invoices & collections:** *"Draft an invoice for Acme Robotics for ₹50,000, review it, and give me the approval link to issue it."*
+5. **Multi-currency & wire fees:** *"Record payment of $1,975 plus $25 bank wire charges against invoice INV-2627-002 at rate 84.80."*
+6. **Bank & UPI CSV reconciliation:** *"Reconcile this bank statement CSV against my expenses and invoices, and flag likely business vs. personal unmatched rows."*
+7. **Financial statements:** *"Give me my accrual and cash Profit & Loss, Balance Sheet, AR Aging, and Client Profitability for Q3."*
+8. **Tax year-end & CA handoff:** *"Export my Accountant ZIP Pack for FY 2026-27 and lock the accounting period through 2026-03-31."*
+9. **Cryptographic integrity check:** *"Verify workspace integrity—check that my journal balances to zero, all PDFs match their SHA-256 hashes, and the audit chain is unbroken."*
 
-For support, contact mumbaicatalyst@gmail.com. Please send security reports privately as described in [SECURITY.md](SECURITY.md).
+---
 
-Found a bug or have an idea? [Open an issue](https://github.com/mumbaicatalyst/business-records-desk/issues/new/choose). Code contributions and documentation improvements are welcome. Start with the [contribution guide](CONTRIBUTING.md) and the [open issues](https://github.com/mumbaicatalyst/business-records-desk/issues).
+## Core Capabilities
 
-## Contributing and license
+- **Double-entry SQLite ledger:** Fixed-precision integer minor units (`BigInt`), balanced journal enforcement, 8 supported ISO-4217 currencies (`INR`, `USD`, `EUR`, `GBP`, `AED`, `CAD`, `AUD`, `SGD`), and historical FX evidence.
+- **Full business lifecycle via MCP (60+ tools):** Clients, projects, multi-currency proposal drafts & signing, invoice drafts/holds/issuance/corrections/cancellations, numbered credit notes, partial payments + wire-fee splits, TDS/withholding + certificate tracking, expenses & client/project allocations, billable expenses, vendor bills, subscriptions, fixed assets & depreciation, owner drawings/reimbursements, and recurring billing plans.
+- **Deterministic financial statements:** Server-computed Profit & Loss (accrual & cash), Balance Sheet (`Assets = Liabilities + Equity`), AR Aging buckets, Client & Project Profitability, and a pure-Node **Accountant ZIP Pack** (CSVs, JSONs, and cleanly renamed linked PDFs).
+- **Pluggable country tax packs (`tax-packs/`):** Ships with **India (`in-fy2026-27`)**, **US (`us-2026`)**, **UK (`uk-2026-27`)**, and **UAE (`ae-2026`)**. Community PRs for additional countries are welcome!
+- **Headless Chrome PDF engine:** Deterministic A4 invoice PDF generation without requiring Electron.
+- **Optional Desktop App:** Launch `npm run desktop` to inspect the exact same workspace visually in Electron.
 
-See [contribution guidance](CONTRIBUTING.md), [third-party notices](THIRD_PARTY_NOTICES.md), and [MIT license](LICENSE). The public preview includes a supplied invoice template whose redistribution rights are still being reviewed.
+---
+
+## Security & Trust Model
+
+```mermaid
+flowchart LR
+  LLM["AI Chat Client\n(Untrusted Input & Prompts)"] -- "MCP stdio / HTTPS" --> MCP["Business Records Desk MCP\n(Deterministic Validation & Ledger)"]
+  MCP -- "Read reports, draft, reconcile" --> DB["Local SQLite + Original Files\n(0o700 / 0o600 + Hash-Chained Audit)"]
+  MCP -- "High-risk write\n(issue, cancel, lock, bank change)" --> Gate["Human Approval Gate\n(127.0.0.1 CSRF + 5-min TTL)"]
+  Owner["Workspace Owner"] -- "Reviews & Clicks Approve" --> Gate
+  Gate -- "Posts Balanced Journal + PDF" --> DB
+```
+
+- **Prompt-injection resilience:** Invisible zero-width and Unicode bidi-override characters are stripped from extracted documents and CSVs; rendered HTML injects strict `Content-Security-Policy`; high-risk writes cannot execute without out-of-band human approval.
+- **Tamper-evident audit chain:** Every audit entry is SHA-256 hash-chained (`prev_hash` → `entry_hash`) and verifiable via `verify_workspace_integrity`.
+- **Encrypted portable backups:** Use `scripts/encrypted-backup.mjs` (AES-256-GCM + `scrypt`) before storing backups off-device.
+
+See [SECURITY.md](SECURITY.md) for the full threat model and vulnerability reporting instructions.
+
+---
+
+## Optional Desktop UI Screenshots
+
+<details>
+<summary>View Electron Desktop App screenshots (Overview, Invoices, Reports)</summary>
+
+![Overview with example revenue, expenses and items needing attention](docs/screenshots/overview.png)
+![Invoice list showing a draft and a partially paid invoice](docs/screenshots/invoices.png)
+![Reports showing financial summaries and accountant export options](docs/screenshots/reports.png)
+
+</details>
+
+---
+
+## Development & Testing
+
+Requires **Node.js 24+** (and optionally Python 3.9+ for local PDF/OCR extraction and legacy backup scripts):
+
+```bash
+npm ci
+npm ci --prefix mcp
+npm run build:ui --prefix mcp   # Rebuilds the offline Apache ECharts MCP App bundle
+npm test                        # Core ledger, invoicing, action centre & desktop tests
+python3 -m unittest discover -s tests -p 'test_*.py'
+npm test --prefix mcp           # MCP server, analytics, browser approval & integrity tests
+```
+
+## Contributing & License
+
+- **Add a Country Tax Pack:** Copy any file in `tax-packs/` (e.g., `tax-packs/uk-2026-27.json`) and open a PR for your country (Canada, Australia, Germany, Singapore, etc.).
+- See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [LICENSE](LICENSE) (MIT).
+- Confirm tax treatment and statutory filings with a qualified accountant or tax adviser.

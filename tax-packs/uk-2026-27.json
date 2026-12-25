@@ -1,0 +1,33 @@
+{
+  "id": "uk-2026-27",
+  "country": "UK",
+  "currency": "GBP",
+  "tax_year": "2026-27",
+  "period_start": "2026-04-06",
+  "period_end": "2027-04-05",
+  "version": "1.0.0",
+  "review_status": "template-verify-with-accountant",
+  "owner_ca_confirmation_required": true,
+  "reminders": [
+    "Track rolling 12-month taxable turnover against the UK VAT registration threshold with your accountant.",
+    "Verify Making Tax Digital (MTD) for VAT / Income Tax Self Assessment deadlines.",
+    "Confirm reverse-charge treatment for B2B services supplied outside the UK.",
+    "Retain digital invoice copies, bank statements, and expense receipts for at least 5–6 years."
+  ],
+  "expense_classification_hints": {
+    "opex_examples": [
+      "software subscriptions",
+      "cloud hosting",
+      "client travel",
+      "office supplies",
+      "accountancy and legal fees",
+      "marketing and advertising",
+      "internet and phone"
+    ],
+    "capex_examples": [
+      "computer equipment",
+      "studio hardware",
+      "office furniture"
+    ]
+  }
+}

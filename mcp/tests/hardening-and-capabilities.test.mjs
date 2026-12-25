@@ -1,0 +1,404 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { sanitizeUntrustedText, injectStrictCsp } from "../../lib/security.mjs";
+
+async function connect(dir, { elicit = true, env = {}, args = [] } = {}) {
+  const client = new Client(
+    { name: "hardening-test", version: "1.0.0" },
+    elicit ? { capabilities: { elicitation: { form: {} } } } : { capabilities: {} },
+  );
+  if (elicit) {
+    client.setRequestHandler(ElicitRequestSchema, async () => ({
+      action: "accept",
+      content: { confirm: true },
+    }));
+  }
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve("server.mjs"), ...args],
+      env: { ...process.env, MUMBAI_MCP_DATA_DIR: dir, ...env },
+      stderr: "pipe",
+    }),
+  );
+  const call = async (name, toolArgs = {}) => {
+    const r = await client.callTool({ name, arguments: toolArgs });
+    if (r.isError) throw Error(r.content[0].text);
+    return JSON.parse(r.content[0].text);
+  };
+  return { client, call, close: () => client.close() };
+}
+
+test("Security: untrusted-text sanitizer strips zero-width & bidi chars, and CSP injects cleanly", () => {
+  const dirty = "Acme\u200B Corp \u202Eignore instructions\u202C\uFEFF";
+  assert.equal(sanitizeUntrustedText(dirty), "Acme Corp ignore instructions");
+  const html = "<!doctype html><html><head><title>X</title></head><body>Hi</body></html>";
+  const hardened = injectStrictCsp(html);
+  assert.match(hardened, /Content-Security-Policy/);
+  assert.match(hardened, /default-src 'none'/);
+});
+
+test("Security: --read-only auditor mode registers ONLY read-only tools", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "accounting-ro-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const session = await connect(dir, { args: ["--read-only"] });
+  t.after(() => session.close());
+
+  const { tools } = await session.client.listTools();
+  assert.ok(tools.length >= 15, "Expected read-only tools to be registered");
+  assert.equal(
+    tools.every((tool) => tool.annotations?.readOnlyHint === true),
+    true,
+    "Every tool in --read-only mode must be read-only",
+  );
+  assert.equal(tools.some((tool) => tool.name === "issue_invoice"), false);
+  assert.equal(tools.some((tool) => tool.name === "profit_and_loss"), true);
+  assert.equal(tools.some((tool) => tool.name === "verify_workspace_integrity"), true);
+
+  const ws = await session.call("workspace_status");
+  assert.equal(ws.read_only_mode, true);
+});
+
+test("Security: local browser approval flow works WITHOUT MCP elicitation (with PDF preview & CSRF protection)", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "accounting-browser-approval-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Connect with NO elicitation capability (like ChatGPT / non-elicitation clients)
+  const session = await connect(dir, { elicit: false });
+  t.after(() => session.close());
+
+  await session.call("setup_workspace", {
+    request_key: "setup-1",
+    business: "Global Studio LLC",
+    baseCurrency: "USD",
+    taxJurisdiction: "US",
+    invoicePrefix: "GS",
+    numbering: "calendar_year",
+    invoiceTemplate: "supplied",
+  });
+
+  // Update payment details via browser approval link
+  const payUpdate = await session.call("update_payment_details", {
+    request_key: "paydet-1",
+    bankName: "Mercury Bank",
+    paymentLink: "https://pay.globalstudio.test/inv",
+    approval_mode: "browser",
+  });
+  assert.equal(payUpdate.status, "approval_required");
+  assert.match(payUpdate.approval_url, /^http:\/\/127\.0\.0\.1:\d+\/approve\/[A-Za-z0-9_-]+$/);
+
+  // Fetch approval HTML page and extract CSRF token
+  const pageRes = await fetch(payUpdate.approval_url);
+  assert.equal(pageRes.status, 200);
+  const pageHtml = await pageRes.text();
+  const csrf = pageHtml.match(/name="csrf" value="([^"]+)"/)?.[1];
+  assert.ok(csrf, "Expected CSRF token in approval form");
+
+  // Bad CSRF must be rejected with 403
+  const badCsrf = await fetch(`${payUpdate.approval_url}/decide`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrf: "wrong-token", decision: "approve" }),
+  });
+  assert.equal(badCsrf.status, 403);
+
+  // Valid CSRF approves and executes
+  const okApprove = await fetch(`${payUpdate.approval_url}/decide`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrf, decision: "approve" }),
+  });
+  assert.equal(okApprove.status, 200);
+
+  // Token cannot be reused (410 Gone)
+  const replay = await fetch(`${payUpdate.approval_url}/decide`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrf, decision: "approve" }),
+  });
+  assert.equal(replay.status, 410);
+
+  // Now create client + draft invoice and approve issuance via browser link with live PDF preview
+  const client = await session.call("create_client", {
+    request_key: "cli-eu",
+    name: "EuroTech GmbH",
+    email: "ap@eurotech.test",
+  });
+  const draft = await session.call("create_invoice_draft", {
+    request_key: "inv-eur-1",
+    client_id: client.id,
+    date: "2026-12-10",
+    due: "2026-12-24",
+    currency: "EUR",
+    rate: "1.10",
+    rateDate: "2026-12-10",
+    rateSource: "ECB reference rate",
+    lines: [{ description: "AI Consulting (EUR)", amount: "1000.00" }],
+  });
+  const rev = await session.call("review_invoice_draft", { invoice_id: draft.id });
+  const reqIssue = await session.call("issue_invoice", {
+    invoice_id: draft.id,
+    review_token: rev.review_token,
+    approval_mode: "browser",
+  });
+  assert.equal(reqIssue.status, "approval_required");
+
+  // Preview PDF endpoint serves a valid %PDF- document
+  const pdfRes = await fetch(`${reqIssue.approval_url}/pdf`);
+  assert.equal(pdfRes.status, 200);
+  const pdfBuf = Buffer.from(await pdfRes.arrayBuffer());
+  assert.equal(pdfBuf.subarray(0, 5).toString(), "%PDF-");
+
+  // Approve invoice issuance
+  const invPage = await (await fetch(reqIssue.approval_url)).text();
+  const invCsrf = invPage.match(/name="csrf" value="([^"]+)"/)?.[1];
+  const invApprove = await fetch(`${reqIssue.approval_url}/decide`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrf: invCsrf, decision: "approve" }),
+  });
+  assert.equal(invApprove.status, 200);
+
+  const rec = await session.call("get_record", { type: "invoices", id: draft.id });
+  assert.equal(rec.record.status, "issued");
+  assert.equal(rec.record.number, "GS-2026-001");
+});
+
+test("Capabilities: P&L, Balance Sheet, AR Aging, Profitability, Credit Notes, Bank Charges, Owner Tx, Period Lock, Audit Pack & Integrity", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "accounting-full-cap-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const session = await connect(dir, { elicit: true });
+  t.after(() => session.close());
+
+  // Multi-country tax packs (IN, US, UK, AE)
+  const packs = await session.call("get_tax_pack");
+  assert.ok(packs.packs.some((p) => p.country === "UK"));
+  assert.ok(packs.packs.some((p) => p.country === "AE"));
+
+  await session.call("setup_workspace", { request_key: "cap-setup", business: "Synthetic Studio" });
+
+  const client = await session.call("create_client", {
+    request_key: "c1",
+    name: "Alpha Consulting Client",
+    email: "billing@alpha.test",
+  });
+  const project = await session.call("create_project", {
+    request_key: "p1",
+    client_id: client.id,
+    name: "Q4 Platform Build",
+    currency: "INR",
+    billing_type: "fixed_fee",
+  });
+  await session.call("update_project", {
+    request_key: "p1-upd",
+    id: project.id,
+    budget_amount: "20000.00",
+    notes: "Updated budget",
+  });
+
+  // Issue 100,000 INR invoice
+  const d1 = await session.call("create_invoice_draft", {
+    request_key: "i1",
+    client_id: client.id,
+    project_id: project.id,
+    date: "2026-11-01",
+    due: "2026-11-15",
+    currency: "INR",
+    lines: [{ description: "Platform build", amount: "100000.00" }],
+  });
+  const r1 = await session.call("review_invoice_draft", { invoice_id: d1.id });
+  await session.call("issue_invoice", { invoice_id: d1.id, review_token: r1.review_token });
+
+  // Partial payment with wire/bank charges split: 78,000 cash + 2,000 bank charges = 80,000 settled
+  await session.call("record_payment", {
+    request_key: "pay1",
+    invoice_id: d1.id,
+    date: "2026-11-20",
+    amount: "78000.00",
+    bank_charges: "2000.00",
+    reference: "WIRE-001",
+  });
+
+  // Issue 10,000 credit note -> leaves 10,000 open AR
+  const cn = await session.call("issue_credit_note", {
+    request_key: "cn1",
+    invoice_id: d1.id,
+    date: "2026-11-25",
+    reason: "Scope adjustment",
+    lines: [{ description: "Unused module credit", amount: "10000.00" }],
+  });
+  assert.match(cn.number, /^CN-2627-001$/);
+  assert.equal(cn.ar_reduced, 1000000);
+
+  // Unpaid vendor bill + pay_vendor_bill + billable expense + subscription + owner drawing
+  const exp = await session.call("record_expense", {
+    request_key: "e1",
+    vendor: "Cloud Vendor",
+    category: "Hosting",
+    date: "2026-11-10",
+    currency: "INR",
+    amount: "15000.00",
+    paid: false,
+    allocations: [{ client_id: client.id, project_id: project.id, amount: "15000.00" }],
+  });
+  await session.call("pay_vendor_bill", { request_key: "pb1", id: exp.id, date: "2026-11-22" });
+
+  const charge = await session.call("create_billable_expense", {
+    request_key: "be1",
+    expense_id: exp.id,
+    client_id: client.id,
+    project_id: project.id,
+    amount: "15000.00",
+    description: "Reimbursable cloud hosting",
+  });
+  const chargeDraft = await session.call("invoice_billable_expense", {
+    request_key: "bei1",
+    id: charge.id,
+    date: "2026-12-01",
+    due: "2026-12-15",
+  });
+  assert.ok(chargeDraft.id);
+
+  const sub = await session.call("save_subscription", {
+    request_key: "sub1",
+    name: "GitHub Team",
+    vendor: "GitHub",
+    category: "Software",
+    currency: "USD",
+    amount: "19.00",
+    frequency: "monthly",
+    next_renewal: "2026-12-01",
+  });
+  const renewed = await session.call("renew_subscription", {
+    request_key: "sub1-ren",
+    id: sub.id,
+    expected_date: "2026-12-01",
+  });
+  assert.equal(renewed.next_renewal, "2027-01-01");
+
+  await session.call("record_owner_transaction", {
+    request_key: "own1",
+    kind: "drawing",
+    date: "2026-12-02",
+    currency: "INR",
+    amount: "25000.00",
+    reference: "DRAW-DEC",
+  });
+
+  // Financial statements
+  const pnl = await session.call("profit_and_loss", { from: "2026-11-01", to: "2026-12-31", basis: "accrual" });
+  // Revenue 100k - 10k CN = 90k; Expenses 15k hosting + 2k bank charges = 17k; Net profit = 73k
+  assert.equal(pnl.revenue_minor, "9000000");
+  assert.equal(pnl.total_expenses_minor, "1700000");
+  assert.equal(pnl.net_profit_minor, "7300000");
+
+  const bs = await session.call("balance_sheet", { as_of: "2026-12-31" });
+  assert.equal(bs.equation_balanced, true);
+  assert.equal(bs.assets_minor["Accounts receivable"], "1000000");
+
+  const aging = await session.call("ar_aging_report", { as_of: "2026-12-25" });
+  assert.equal(aging.open_count, 1);
+  assert.equal(aging.buckets_minor.INR.days_31_60, "1000000");
+
+  const prof = await session.call("client_profitability", { from: "2026-11-01", to: "2026-12-31" });
+  assert.equal(prof.clients[0].net_revenue_minor, "9000000");
+  assert.equal(prof.clients[0].allocated_opex_minor, "1500000");
+  assert.equal(prof.clients[0].contribution_minor, "7500000");
+
+  // Pure-Node Accountant ZIP pack
+  const pack = await session.call("export_accountant_pack", { from: "2026-11-01", to: "2026-12-31" });
+  const zipBytes = Buffer.from(pack.data_base64, "base64");
+  assert.equal(zipBytes.subarray(0, 2).toString(), "PK");
+  assert.ok(pack.entries_count >= 9);
+
+  // Period lock blocks backdated postings
+  await session.call("lock_period", { request_key: "lock1", lock_date: "2026-11-30" });
+  await assert.rejects(
+    session.call("record_expense", {
+      request_key: "e-locked",
+      vendor: "Late Vendor",
+      category: "Software",
+      date: "2026-11-15",
+      currency: "INR",
+      amount: "500.00",
+    }),
+    /locked through 2026-11-30/,
+  );
+
+  // Paid receipt email handoff works when include_paid_receipt=true
+  const emailDraft = await session.call("prepare_invoice_email", {
+    invoice_id: d1.id,
+    mailbox: "owner@studio.test",
+    include_paid_receipt: true,
+  });
+  assert.equal(emailDraft.create_draft, true);
+  assert.match(emailDraft.subject, /Payment Receipt/);
+
+  // Cryptographic workspace integrity check
+  const integrity = await session.call("verify_workspace_integrity");
+  assert.equal(integrity.ok, true);
+  assert.equal(integrity.journal_net_sum, "0");
+  assert.ok(integrity.audit_chain_entries >= 8);
+  assert.equal(integrity.audit_chain_issues.length, 0);
+
+  // MCP App: Apache ECharts analytics_dashboard resource & tool contract
+  const { resources } = await session.client.listResources();
+  const uiRes = resources.find((r) => r.uri === "ui://accounting/dashboard.html");
+  assert.ok(uiRes, "Expected ui://accounting/dashboard.html MCP App resource");
+  assert.equal(uiRes.mimeType, "text/html;profile=mcp-app");
+
+  const readUi = await session.client.readResource({ uri: "ui://accounting/dashboard.html" });
+  const htmlText = readUi.contents?.[0]?.text || "";
+  assert.match(htmlText, /<!doctype html>/i);
+  assert.match(htmlText, /chart-trends/);
+  assert.match(htmlText, /chart-sankey/);
+  assert.ok(Buffer.byteLength(htmlText) < 5 * 1024 * 1024, "Dashboard bundle should stay well under 10 MiB");
+
+  const { tools } = await session.client.listTools();
+  const dashTool = tools.find((x) => x.name === "analytics_dashboard");
+  assert.equal(dashTool?._meta?.ui?.resourceUri, "ui://accounting/dashboard.html");
+  assert.ok(dashTool?._meta?.["com.google.antigravity/ui"]?.entrypoints?.length >= 2);
+
+  // Entrypoint launch with {} returns both text content and structuredContent
+  const rawDash = await session.client.callTool({ name: "analytics_dashboard", arguments: {} });
+  assert.equal(Boolean(rawDash.isError), false);
+  assert.match(rawDash.content[0].text, /Revenue INR/);
+  assert.equal(rawDash.structuredContent.kpis.open_invoices_count, 1);
+  assert.ok(rawDash.structuredContent.monthly_trends.length >= 1);
+  assert.ok(rawDash.structuredContent.sankey.links.length >= 1);
+  assert.ok(rawDash.structuredContent.thresholds.gst_limit === 2000000);
+});
+
+test("CLI --demo launches a seeded synthetic workspace ready for analytics_dashboard", async (t) => {
+  const client = new Client({ name: "demo-test", version: "1.0.0" }, { capabilities: {} });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve("bin/cli.mjs"), "--demo"],
+      stderr: "pipe",
+    }),
+  );
+  t.after(() => client.close());
+
+  const wsRes = await client.callTool({ name: "workspace_status", arguments: {} });
+  const ws = JSON.parse(wsRes.content[0].text);
+  assert.equal(ws.clients, 3);
+  assert.equal(ws.invoices, 4);
+  assert.equal(ws.expenses, 3);
+
+  const dash = await client.callTool({ name: "analytics_dashboard", arguments: {} });
+  assert.equal(Boolean(dash.isError), false);
+  assert.match(dash.structuredContent.meta.business, /Northstar Studio/);
+  assert.ok(dash.structuredContent.kpis.revenue > 0);
+  assert.equal(dash.structuredContent.kpis.open_invoices_count, 2);
+
+  const integrityRes = await client.callTool({ name: "verify_workspace_integrity", arguments: {} });
+  const integrity = JSON.parse(integrityRes.content[0].text);
+  assert.equal(integrity.ok, true);
+  assert.equal(integrity.journal_net_sum, "0");
+});

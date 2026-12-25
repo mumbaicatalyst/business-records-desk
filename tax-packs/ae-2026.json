@@ -1,0 +1,32 @@
+{
+  "id": "ae-2026",
+  "country": "AE",
+  "currency": "AED",
+  "tax_year": "2026",
+  "period_start": "2026-01-01",
+  "period_end": "2026-12-31",
+  "version": "1.0.0",
+  "review_status": "template-verify-with-accountant",
+  "owner_ca_confirmation_required": true,
+  "reminders": [
+    "Track taxable supplies against the UAE VAT mandatory registration threshold (AED 375,000) and voluntary threshold (AED 187,500).",
+    "Confirm UAE Corporate Tax registration, Small Business Relief eligibility, and Free Zone Qualifying Income rules with a UAE tax adviser.",
+    "Ensure VAT Tax Invoices include TRN and AED equivalent VAT amount when billing in foreign currency.",
+    "Retain invoices, contracts, and bank advices for at least 5 years under FTA rules."
+  ],
+  "expense_classification_hints": {
+    "opex_examples": [
+      "software subscriptions",
+      "cloud hosting",
+      "client travel",
+      "trade license renewal",
+      "professional fees",
+      "marketing and ads"
+    ],
+    "capex_examples": [
+      "computer equipment",
+      "camera and studio gear",
+      "office furniture"
+    ]
+  }
+}

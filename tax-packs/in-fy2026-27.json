@@ -1,0 +1,44 @@
+{
+  "id": "in-fy2026-27",
+  "country": "IN",
+  "currency": "INR",
+  "tax_year": "FY2026-27",
+  "period_start": "2026-04-01",
+  "period_end": "2027-03-31",
+  "version": "1.0.0",
+  "review_status": "template-verify-with-ca",
+  "owner_ca_confirmation_required": true,
+  "reminders": [
+    "Confirm GST registration status and applicable GST rate / SAC code with your CA before issuing tax invoices.",
+    "Track LUT validity for zero-rated export of services (e.g., USD clients).",
+    "Record actual TDS/withholding deducted by Indian clients with certificate (Form 16A) evidence.",
+    "Retain original invoices, receipts, and bank/UPI proof for statutory audit periods."
+  ],
+  "expense_classification_hints": {
+    "opex_examples": [
+      "software subscriptions",
+      "cloud hosting",
+      "client travel",
+      "business meals",
+      "office supplies",
+      "professional fees",
+      "internet and mobile",
+      "marketing and ads"
+    ],
+    "capex_examples": [
+      "laptop or computer",
+      "monitor or studio hardware",
+      "camera or audio equipment",
+      "office furniture"
+    ]
+  },
+  "default_business_hours": {
+    "timezone": "Asia/Kolkata",
+    "business_days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    "business_hour_start": 8,
+    "business_hour_end": 20,
+    "late_night_start": 22,
+    "late_night_end": 6,
+    "business_neighborhoods": []
+  }
+}

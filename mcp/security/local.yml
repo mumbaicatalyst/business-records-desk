@@ -1,0 +1,27 @@
+rules:
+  - id: no-dynamic-execution
+    languages: [javascript]
+    severity: ERROR
+    message: Avoid execution of dynamic code
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: exec(...)
+      - pattern: execSync(...)
+  - id: no-unsafe-electron
+    languages: [javascript]
+    severity: ERROR
+    message: Review renderer isolation
+    pattern-either:
+      - pattern: "({..., nodeIntegration: true, ...})"
+      - pattern: "({..., sandbox: false, ...})"
+      - pattern: "({..., contextIsolation: false, ...})"
+  - id: no-unsafe-python
+    languages: [python]
+    severity: ERROR
+    message: Avoid shell, dynamic execution and unreviewed archive extraction
+    pattern-either:
+      - pattern: subprocess.$METHOD(..., shell=True, ...)
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: $OBJ.extractall(...)

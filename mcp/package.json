@@ -1,0 +1,29 @@
+{
+  "name": "business-records-desk-mcp",
+  "version": "0.4.0",
+  "description": "Local-first deterministic double-entry accounting MCP server with Apache ECharts analytics",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "business-records-desk-mcp": "./bin/cli.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "start:demo": "node bin/cli.mjs --demo",
+    "start:http": "node http.mjs",
+    "build:ui": "node ui/build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "echarts": "^6.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

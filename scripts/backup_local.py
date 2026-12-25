@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Create a consistent SQLite-and-documents ZIP from a running local workspace."""
+import hashlib
 import json
 import os
 import re
@@ -10,6 +11,20 @@ import time
 import zipfile
 from contextlib import closing
 from pathlib import Path
+
+
+def checksum(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def document_hashes(connection):
+    if not any(row[1] == 'hash' for row in connection.execute('PRAGMA table_info(documents)')):
+        return {}
+    return dict(connection.execute('SELECT id, hash FROM documents'))
 
 
 def attachments(connection):
@@ -38,7 +53,7 @@ def main():
     source_path = data_dir / 'accounts.sqlite'
     if not source_path.is_file():
         raise RuntimeError('Local database was not found.')
-    with tempfile.TemporaryDirectory(prefix='brd-backup-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='mumbai-backup-') as tmp:
         snapshot_path = Path(tmp) / 'accounts.sqlite'
         for attempt in range(3):
             try:
@@ -50,29 +65,39 @@ def main():
                     if dst.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                         raise RuntimeError('The database snapshot failed its integrity check.')
                     refs = attachments(dst)
+                    originals = document_hashes(dst)
                 break
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
                 if attempt == 2 or not any(cause in message for cause in ('locked', 'unable to open database')):
                     raise
                 time.sleep(0.1 * (attempt + 1))
-        manifest = {'format': 'business-records-desk-backup', 'version': 2,
+        manifest = {'format': 'mumbai-accounting-backup', 'version': 2,
                     'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                     'documents': sum(table == 'documents' for table, *_ in refs),
                     'issued_files': sum(table == 'invoices' for table, *_ in refs)}
+        if (data_dir / 'files').is_symlink():
+            raise RuntimeError('Unexpected evidence directory link.')
+        manifest['sha256'] = {'accounts.sqlite': checksum(snapshot_path)}
         output = output.resolve()
-        fd, name = tempfile.mkstemp(prefix='.brd-backup-', dir=output.parent)
+        if output == source_path.resolve() or (data_dir / 'files').resolve() in output.parents:
+            raise RuntimeError('Choose an output outside the records and evidence files.')
+        fd, name = tempfile.mkstemp(prefix='.mumbai-backup-', dir=output.parent)
         os.close(fd)
         staged = Path(name)
         try:
             with zipfile.ZipFile(staged, 'w', compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
                 archive.write(snapshot_path, 'accounts.sqlite')
-                archive.writestr('manifest.json', json.dumps(manifest, indent=2))
                 for filename in dict.fromkeys(ref[4] for ref in refs):
                     source = data_dir / 'files' / filename
                     if not source.is_file() or source.is_symlink():
                         raise RuntimeError('A referenced document or issued copy is missing; backup was not uploaded.')
+                    digest = checksum(source)
+                    if filename in originals and originals[filename] != digest:
+                        raise RuntimeError('Evidence checksum mismatch. Verify the original file.')
+                    manifest['sha256']['files/' + filename] = digest
                     archive.write(source, 'files/' + filename)
+                archive.writestr('manifest.json', json.dumps(manifest, indent=2))
             os.replace(staged, output)
         finally:
             staged.unlink(missing_ok=True)
