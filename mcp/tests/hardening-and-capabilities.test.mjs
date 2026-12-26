@@ -687,6 +687,28 @@ test("v0.5.0: OFX/QFX reconciliation, scan_inbox, render_proposal_pdf, and Time/
   assert.equal(accts.accounts.find((a) => a.id === checking.id).balance_base_minor, 98500);
   assert.equal(accts.accounts.find((a) => a.id === wise.id).balance_base_minor, 100000);
 
+  // Adversarial: cross-currency transfer without explicit to_amount must fail (prevents silent FX corruption)
+  const inrAcct = JSON.parse(
+    (
+      await client.callTool({
+        name: "save_financial_account",
+        arguments: { request_key: "v060-acct-inr", name: "HDFC INR", kind: "bank", currency: "INR" },
+      })
+    ).content[0].text,
+  );
+  const badXfer = await client.callTool({
+    name: "record_account_transfer",
+    arguments: {
+      request_key: "v060-xfer-bad-fx",
+      from_account_id: wise.id,
+      to_account_id: inrAcct.id,
+      date: "2026-12-11",
+      from_amount: "100.00",
+      to_rate: "0.01176",
+    },
+  });
+  assert.equal(Boolean(badXfer.isError), true);
+
   // 7. v0.6.0: Cash Flow Statement & 90-Day Cash Runway / Tax Reserve Forecast
   const cfRes = await client.callTool({
     name: "cash_flow_statement",

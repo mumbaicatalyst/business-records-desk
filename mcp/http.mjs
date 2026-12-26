@@ -59,6 +59,7 @@ const listener = http.createServer(async (req, res) => {
   if (!host || !allowedHosts.has(host)) return reject(403, "Invalid Host header.");
 
   if (req.headers.origin) return reject(403, "Browser origins are not accepted.");
+  if (req.headers["sec-fetch-site"] === "cross-site") return reject(403, "Cross-site requests are not accepted.");
 
   const ip = req.socket?.remoteAddress || "unknown";
   if (!checkRateLimit(ip)) {

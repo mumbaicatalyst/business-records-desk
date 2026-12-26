@@ -1669,6 +1669,9 @@ export function createServer({ readOnly = READ_ONLY_MODE } = {}) {
       if (render_pdf) {
         const html = renderClientStatementHtml(statement, s.settings || {});
         const pdfBytes = await renderPdf(html);
+        if (readOnly) {
+          return { ...statement, pdf_bytes: pdfBytes.length, pdf_base64: pdfBytes.toString("base64"), read_only_in_memory: true };
+        }
         const dir = join(process.env.DATA_DIR, "statements");
         mkdirSync(dir, { recursive: true, mode: 0o700 });
         const safeName = `${client.name}-${to || new Date().toISOString().slice(0, 10)}`.replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 80);

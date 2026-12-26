@@ -27,13 +27,18 @@ test('HTTP transport requires authentication and uses isolated data',async()=>{
   assert.match(output,/listening on/);
   assert.equal((await fetch(url,{method:'POST'})).status,401);
   assert.equal((await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,Origin:'https://example.test'}})).status,403);
-  // DNS rebinding guard: reject non-loopback Host header even with valid Bearer token
-  const rebindStatus=await new Promise((resolveReq,rejectReq)=>{
-   const req=http.request({host:'127.0.0.1',port,path:'/mcp',method:'POST',headers:{Host:`evil.example:${port}`,Authorization:'Bearer '+token}},(res)=>{res.resume();resolveReq(res.statusCode);});
+  // Adversarial DNS rebinding & cross-site auth matrix
+  const rawReq=(method,path,headers)=>new Promise((resolveReq,rejectReq)=>{
+   const req=http.request({host:'127.0.0.1',port,path,method,headers},(res)=>{res.resume();resolveReq(res.statusCode);});
    req.on('error',rejectReq);
-   req.end('{}');
+   req.end(method==='POST'?'{}':undefined);
   });
-  assert.equal(rebindStatus,403);
+  assert.equal(await rawReq('POST','/mcp',{Host:`evil.example:${port}`,Authorization:'Bearer '+token}),403);
+  assert.equal(await rawReq('POST','/mcp',{Host:`127.0.0.1.evil.example:${port}`,Authorization:'Bearer '+token}),403);
+  assert.equal(await rawReq('POST','/mcp',{Host:'127.0.0.1:9999',Authorization:'Bearer '+token}),403);
+  assert.equal(await rawReq('GET','/.well-known/oauth-protected-resource',{Host:`evil.example:${port}`}),403);
+  assert.equal(await rawReq('POST','/mcp',{Host:`127.0.0.1:${port}`,'Sec-Fetch-Site':'cross-site',Authorization:'Bearer '+token}),403);
+  assert.equal(await rawReq('POST','/mcp',{Host:`127.0.0.1:${port}`,Authorization:'Bearer wrong-token-000000000000000000000000000'}),401);
   const transport=new StreamableHTTPClientTransport(new URL(url),{requestInit:{headers:{Authorization:'Bearer '+token}}});
   client=new Client({name:'http-test',version:'1.0.0'});
   await client.connect(transport);

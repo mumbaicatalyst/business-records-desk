@@ -1,6 +1,6 @@
 {
   "name": "business-records-desk-mcp",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Local-first deterministic double-entry accounting MCP server, Apache ECharts analytics, and desktop app",
   "author": "Business Records Desk contributors",
   "repository": {

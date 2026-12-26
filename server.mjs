@@ -1469,7 +1469,9 @@ if(method==='POST'&&path==='/api/account-transfers')return tx(()=>{
   if(fromAcct.id===toAcct.id)throw Error('Source and destination accounts must be different.');
   const day=date(b.date);
   const baseCurr=settings().baseCurrency||'INR';
-  const fromAmt=minor(b.from_amount),toAmt=b.to_amount!=null&&b.to_amount!==''?minor(b.to_amount):fromAmt;
+  const fromAmt=minor(b.from_amount);
+  if(fromAcct.currency!==toAcct.currency&&(b.to_amount==null||b.to_amount===''))throw Error('Provide to_amount for cross-currency transfers.');
+  const toAmt=b.to_amount!=null&&b.to_amount!==''?minor(b.to_amount):fromAmt;
   if(fromAmt<=0||toAmt<=0)throw Error('Transfer amounts must be positive.');
   const feeMinor=b.fee_amount==null||b.fee_amount===''?0:minor(b.fee_amount);
   if(feeMinor<0)throw Error('Transfer fee cannot be negative.');
