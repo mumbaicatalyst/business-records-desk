@@ -18,7 +18,7 @@ Please report suspected vulnerabilities privately to **mumbaicatalyst@gmail.com*
 1. **Out-of-Band Human Approval (`mcp/approval-server.mjs`):**
    High-risk mutations (`issue_invoice`, `cancel_invoice`, `prepare_invoice_correction`, `import_issued_invoice`, `issue_credit_note`, `update_payment_details`, and `lock_period`) require explicit human confirmation via MCP form elicitation or a single-use loopback browser approval page (`127.0.0.1:0`, strict `Host` and `Origin` validation, separate CSRF token, 5-minute TTL, bounded pending queue).
 2. **Read-Only / Auditor Mode (`--read-only` / `BRD_READ_ONLY=1`):**
-   Omits all write tools from the MCP tool registry so daily Q&A or accountant reviews have zero mutation surface.
+   Omits all write tools from the MCP tool registry so daily Q&A or accountant reviews have zero mutation surface. Even PDF-capable read tools (`client_statement` with `render_pdf: true`) return in-memory base64 PDFs with zero disk writes in read-only mode.
 3. **Untrusted-Data Sanitization & XSS Defense (`lib/security.mjs`, `mcp/ui/dashboard.js`):**
    Strips zero-width and Unicode bidi-override characters (`U+200B`–`U+200F`, `U+202A`–`U+202E`, `U+2060`–`U+206F`, `U+FEFF`) from extracted documents, proposal inspections, and bank CSV rows; HTML-escapes all dynamic fields in the ECharts MCP App UI.
 4. **Strict Rendering CSP (`mcp/render-pdf.mjs`, `lib/proposal-draft.mjs`):**
@@ -31,9 +31,11 @@ Please report suspected vulnerabilities privately to **mumbaicatalyst@gmail.com*
    - Workspace directory (`0o700`) and SQLite/stored files (`0o600`) have restricted permissions.
 6. **Period Lock (`lock_period`):**
    Prevents backdated journal postings on or before `periodLockDate`.
-7. **HTTP Transport Hardening (`mcp/http.mjs`):**
-   Loopback-only binding (`127.0.0.1`), constant-time bearer auth, browser `Origin` rejection, bounded per-IP rate limiting (HTTP `429`), security response headers, and optional RFC 9728 `/.well-known/oauth-protected-resource` discovery.
-8. **Authenticated Off-Device Backups (`scripts/encrypted-backup.mjs`):**
+7. **HTTP Transport & DNS-Rebinding Hardening (`mcp/http.mjs`, `server.mjs`, `mcp/approval-server.mjs`):**
+   Loopback-only binding (`127.0.0.1`), strict `Host` header allowlist (`127.0.0.1:<port>` / `localhost:<port>`, plus opt-in `BRD_ALLOWED_HOSTS` / `BRD_RESOURCE_URL` for reverse-proxy setups) checked before discovery or auth to prevent DNS rebinding, `Sec-Fetch-Site: cross-site` and browser `Origin` rejection, constant-time bearer auth, bounded per-IP rate limiting (HTTP `429`), security response headers, and optional RFC 9728 `/.well-known/oauth-protected-resource` discovery.
+8. **Idempotent Bank Statement Hashing (`lib/bank-reconcile.mjs`, `server.mjs`):**
+   OFX/QFX rows are fingerprinted with a composite SHA-256 hash keyed on `FITID` + date + direction + minor amount; CSV rows (and OFX rows without `FITID`) hash normalized date/direction/amount/description/reference plus a per-statement same-day occurrence index so overlapping statement exports stay idempotent without dropping legitimate identical same-day charges.
+9. **Authenticated Off-Device Backups (`scripts/encrypted-backup.mjs`):**
    AES-256-GCM encryption with `scrypt` key derivation for portable backup archives.
 
 ## Known Limits

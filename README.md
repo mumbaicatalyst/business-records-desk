@@ -124,19 +124,20 @@ node mcp/bin/cli.mjs --demo
 3. **Proposals & milestones:** *"Create a draft USD proposal for Harbor Logistics with 2 milestones ($2,000 kickoff, $2,000 launch), then mark it signed once I confirm."*
 4. **Invoices & collections:** *"Draft an invoice for Acme Robotics for ₹50,000, review it, and give me the approval link to issue it."*
 5. **Multi-currency & wire fees:** *"Record payment of $1,975 plus $25 bank wire charges against invoice INV-2627-002 at rate 84.80."*
-6. **Bank & UPI statement reconciliation (`CSV` / `OFX` / `QFX`) + `inbox/`:** *"Scan my inbox folder for new receipts and bank statements, reconcile my December OFX statement, and apply my learned vendor categories."*
-7. **Proposal PDFs & Retainer/Time burn:** *"Render a branded A4 PDF of the Q1 proposal for Acme Robotics, check my retainer burn hours, and draft an invoice for any unbilled overage."*
-7. **Financial statements:** *"Give me my accrual and cash Profit & Loss, Balance Sheet, AR Aging, and Client Profitability for Q3."*
-8. **Tax year-end & CA handoff:** *"Export my Accountant ZIP Pack for FY 2026-27 and lock the accounting period through 2026-03-31."*
-9. **Cryptographic integrity check:** *"Verify workspace integrity—check that my journal balances to zero, all PDFs match their SHA-256 hashes, and the audit chain is unbroken."*
+6. **Bank & UPI statement reconciliation (`CSV` / `OFX` / `QFX`) + `inbox/`:** *"Scan my inbox folder for new receipts and bank statements, reconcile my December OFX statement (idempotent across overlapping exports), and apply my learned vendor categories."*
+7. **Proposal PDFs, Client Statements & Collections:** *"Render a branded A4 PDF of the Q1 proposal for Acme Robotics, generate their Statement of Account PDF, and prepare gentle payment reminders for any overdue invoices."*
+8. **Multi-account transfers & Cash Runway:** *"Record my \$1,000 transfer from Wise USD to Mercury Checking (\$15 wire fee), then show my Q4 Cash Flow Statement and 90-day Cash Runway with a 25% tax reserve."*
+9. **Financial statements:** *"Give me my accrual and cash Profit & Loss, Balance Sheet, Cash Flow Statement, AR Aging, and Client Profitability for Q3."*
+10. **Tax year-end & CA handoff:** *"Export my Accountant ZIP Pack for FY 2026-27 and lock the accounting period through 2026-03-31."*
+11. **Cryptographic integrity check:** *"Verify workspace integrity—check that my journal balances to zero, all PDFs match their SHA-256 hashes, and the audit chain is unbroken."*
 
 ---
 
 ## Core Capabilities
 
 - **Double-entry SQLite ledger:** Fixed-precision integer minor units (`BigInt`), balanced journal enforcement, 8 supported ISO-4217 currencies (`INR`, `USD`, `EUR`, `GBP`, `AED`, `CAD`, `AUD`, `SGD`), and historical FX evidence.
-- **Full business lifecycle via MCP (65+ tools):** Clients, projects, multi-currency proposal drafts, **branded A4 proposal PDFs (`render_proposal_pdf`)**, signing, **time logging & retainer burn tracking (`log_time`, `retainer_burn_report`, `invoice_unbilled_time`)**, **workspace `inbox/` scanner (`scan_inbox`)**, **CSV + OFX/QFX bank reconciliation with learned vendor rules**, invoice drafts/holds/issuance/corrections/cancellations, numbered credit notes, partial payments + wire-fee splits, TDS/withholding + certificate tracking, expenses & client/project allocations, billable expenses, vendor bills, subscriptions, fixed assets & depreciation, owner drawings/reimbursements, and recurring billing plans.
-- **Deterministic financial statements:** Server-computed Profit & Loss (accrual & cash), Balance Sheet (`Assets = Liabilities + Equity`), AR Aging buckets, Client & Project Profitability, and a pure-Node **Accountant ZIP Pack** (CSVs, JSONs, and cleanly renamed linked PDFs).
+- **Full business lifecycle via MCP (73+ tools):** Clients, projects, multi-currency proposal drafts, **branded A4 proposal PDFs (`render_proposal_pdf`)**, signing, **time logging & retainer burn tracking (`log_time`, `retainer_burn_report`, `invoice_unbilled_time`)**, **workspace `inbox/` scanner (`scan_inbox`)**, **idempotent CSV + OFX/QFX bank reconciliation** (composite `FITID` / same-day occurrence hashing + learned vendor rules), **offline UPI QR SVGs on INR invoices**, **Client Statements of Account (`client_statement`)**, **dunning / payment reminders (`prepare_payment_reminder`, `record_payment_reminder`)**, **multi-account bank/card/wallet ledger & inter-account transfers (`save_financial_account`, `list_financial_accounts`, `record_account_transfer` with automatic realized FX gain/loss)**, invoice drafts/holds/issuance/corrections/cancellations, numbered credit notes, partial payments + wire-fee splits, TDS/withholding + certificate tracking, expenses & client/project allocations, billable expenses, vendor bills, subscriptions, fixed assets & depreciation, owner drawings/reimbursements, and recurring billing plans.
+- **Deterministic financial statements & forecasting:** Server-computed Profit & Loss (accrual & cash), Balance Sheet (`Assets = Liabilities + Equity`), **Cash Flow Statement (Operating / Investing / Financing)**, **30/60/90-day Cash Runway & Tax Reserve Forecast (`cash_forecast`)**, AR Aging buckets, Client & Project Profitability, and a pure-Node **Accountant ZIP Pack** (CSVs, JSONs, and cleanly renamed linked PDFs).
 - **Pluggable country tax packs (`tax-packs/`):** Ships with **United States (`us-2026`)**, **India (`in-fy2026-27`)**, **United Kingdom (`uk-2026-27`)**, and **UAE (`ae-2026`)** — with Canada, Australia, Singapore, Germany, and 12+ more markets on our [Country Tax Packs Roadmap & Contributing Guide](CONTRIBUTING.md).
 - **Clear scope boundary:** Business Records Desk is a **deterministic double-entry bookkeeping and CPA/CA-ready records engine** — not a payroll processor (W-2/PF) or direct IRS/GST e-filing portal. It keeps your books balanced, audit-hashed, and ready for 1-click CPA/CA handoff.
 - **Headless Chrome PDF engine:** Deterministic A4 invoice PDF generation without requiring Electron.
@@ -155,7 +156,7 @@ flowchart LR
   Gate -- "Posts Balanced Journal + PDF" --> DB
 ```
 
-- **Prompt-injection resilience:** Invisible zero-width and Unicode bidi-override characters are stripped from extracted documents and CSVs; rendered HTML injects strict `Content-Security-Policy`; high-risk writes cannot execute without out-of-band human approval.
+- **Prompt-injection & DNS-rebinding resilience:** Invisible zero-width and Unicode bidi-override characters are stripped from extracted documents and CSVs; rendered HTML injects strict `Content-Security-Policy`; every local HTTP listener (approval gate, desktop server, and Streamable HTTP transport) strictly pins `Host` against `127.0.0.1:<port>` / `localhost:<port>` and rejects cross-origin / `Sec-Fetch-Site: cross-site` probes; high-risk writes cannot execute without out-of-band human approval.
 - **Tamper-evident audit chain:** Every audit entry is SHA-256 hash-chained (`prev_hash` → `entry_hash`) and verifiable via `verify_workspace_integrity`.
 - **Encrypted portable backups:** Use `scripts/encrypted-backup.mjs` (AES-256-GCM + `scrypt`) before storing backups off-device.
 
