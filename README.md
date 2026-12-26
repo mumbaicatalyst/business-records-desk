@@ -14,15 +14,15 @@ Business Records Desk is a local-first accounting ledger and **Model Context Pro
 - **Zero lock-in, $0/month, 100% local:** Your books live in one folder (`accounts.sqlite` + original PDFs). No cloud account required.
 - **Human-in-the-loop by design:** No AI can silently issue an invoice, cancel a bill, change your bank/UPI details, or send an email. Every high-risk action requires direct human approval via MCP form elicitation or a local browser approval page.
 
-### How It Fits Into Your Existing AI Projects
+### How It Fits Into Your Existing Client Projects
 
-You don't need to switch to a separate accounting app or manually type invoice fields. If you already run your client work, notes, emails, and files inside **Claude, Antigravity, Gemini, Cursor, or ChatGPT** (alongside Gmail, Google Drive, or Calendar plugins), connect Business Records Desk once—then just ask inside any project chat:
+You don't need to switch to a separate accounting app or manually type invoice fields. If you already manage your client work, notes, emails, and files inside **Claude Desktop, Antigravity, Gemini, Cursor, or ChatGPT** (alongside Gmail, Google Drive, or Calendar plugins), connect Business Records Desk once—then just ask inside any client project:
 
 - *"Draft a proposal for Acme Robotics based on our last two project notes, then mark it signed once I confirm."*
 - *"Create and review the Phase 2 milestone invoice for Acme Robotics and give me the approval link."*
 - *"Record the $4,500 wire payment we received today, or show me who still owes me money."*
 
-Because the MCP server stays connected across all your AI projects, your assistant pulls project context seamlessly while keeping every dollar, invoice number, and PDF locked in your private SQLite ledger.
+Everything runs **natively inside your desktop AI app** (including the embedded Apache ECharts analytics dashboard via MCP Apps)—with **no separate web app or cloud portal**. Only high-risk writes (like issuing an invoice) open a single-use local `127.0.0.1` confirmation window with an A4 PDF preview so you can visually verify and click Approve. *(An optional Electron desktop viewer is also included if you ever want to browse your SQLite books directly.)*
 
 ---
 
