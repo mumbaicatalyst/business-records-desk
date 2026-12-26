@@ -27,6 +27,48 @@ function safeEqual(a, b) {
   return ba.length === bb.length && timingSafeEqual(ba, bb);
 }
 
+function renderHumanSummary(summary) {
+  if (!summary || typeof summary !== "object") {
+    return `<p style="color:#57534E;">${esc(summary)}</p>`;
+  }
+  const inv = summary.invoice || summary;
+  const rows = [];
+  const add = (label, val) => {
+    if (val !== undefined && val !== null && String(val).trim() !== "") {
+      rows.push([label, String(val)]);
+    }
+  };
+  add("Invoice Number", inv.invoice_number || summary.invoice_number || summary.number);
+  add("Client", inv.customer?.name || summary.client || summary.client_name);
+  const curr = inv.currency || summary.currency || "";
+  const amt = inv.total ?? summary.total ?? summary.amount;
+  if (amt !== undefined && amt !== null) {
+    const sym = { USD: "$", INR: "₹", EUR: "€", GBP: "£", AED: "AED " }[curr] || (curr ? `${curr} ` : "");
+    const num = Number(amt);
+    add("Total Amount", Number.isFinite(num) ? `${sym}${num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}`.trim() : `${curr} ${amt}`.trim());
+  }
+  add("Issue Date", inv.issue_date || summary.issue_date || summary.date);
+  add("Payment Due", inv.due_date || summary.due_date || summary.due);
+  add("From", inv.vendor?.brand || summary.vendor || summary.business);
+  if (summary.description || summary.line_description) {
+    add("Description", summary.description || summary.line_description);
+  }
+  if (summary.reason) add("Reason", summary.reason);
+  if (summary.lock_date) add("Lock Period Through", summary.lock_date);
+
+  const cards = rows.length
+    ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px;">${rows
+        .map(
+          ([k, v]) =>
+            `<div style="background:#FAF9F5;border:1px solid #E5E0D6;border-radius:8px;padding:12px 14px;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#57534E;margin-bottom:4px;">${esc(k)}</div><div style="font-size:15px;font-weight:600;color:#141413;">${esc(v)}</div></div>`,
+        )
+        .join("")}</div>`
+    : "";
+
+  const rawDetails = `<details style="margin-top:12px;"><summary style="cursor:pointer;font-size:12px;color:#57534E;user-select:none;">View technical audit payload (JSON)</summary><pre style="margin-top:8px;background:#FAF9F5;border:1px solid #DDD8CE;padding:12px 14px;border-radius:8px;overflow:auto;max-height:220px;font-size:11.5px;line-height:1.45;color:#141413;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${esc(JSON.stringify(summary, null, 2))}</pre></details>`;
+  return cards + rawDetails;
+}
+
 export class LocalApprovalManager {
   constructor({ ttlMs = DEFAULT_TTL_MS } = {}) {
     this.ttlMs = ttlMs;
@@ -162,17 +204,17 @@ export class LocalApprovalManager {
 
     if (req.method === "GET" && !sub) {
       const pdfEmbed = entry.pdfBase64
-        ? `<section style="margin-top:18px;"><h3 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:#57534E;margin:0 0 8px;">PDF Preview</h3><iframe src="/approve/${esc(token)}/pdf" style="width:100%;height:520px;border:1px solid #DDD8CE;border-radius:8px;background:#FFFFFF;"></iframe></section>`
+        ? `<section style="margin-top:16px;"><h3 style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#57534E;margin:0 0 8px;">Invoice PDF Preview (A4)</h3><iframe src="/approve/${esc(token)}/pdf" style="width:100%;height:340px;border:1px solid #DDD8CE;border-radius:8px;background:#FFFFFF;"></iframe></section>`
         : "";
       const body =
         entry.status !== "pending"
-          ? `<p><strong>Status:</strong> ${esc(entry.status)}</p><pre>${esc(JSON.stringify(entry.result || entry.error, null, 2))}</pre>`
-          : `<pre style="background:#FAF9F5;border:1px solid #DDD8CE;padding:14px 16px;border-radius:8px;overflow:auto;max-height:260px;font-size:12.5px;line-height:1.5;color:#141413;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${esc(JSON.stringify(entry.summary, null, 2))}</pre>
+          ? `<p><strong>Status:</strong> ${esc(entry.status)}</p>${renderHumanSummary(entry.result || entry.error)}`
+          : `${renderHumanSummary(entry.summary)}
              ${pdfEmbed}
              <form method="POST" action="/approve/${esc(token)}/decide" style="margin-top:20px;display:flex;gap:12px;align-items:center;">
                <input type="hidden" name="csrf" value="${esc(entry.csrf)}">
-               <button type="submit" name="decision" value="approve" style="background:#15803D;color:#FFFFFF;border:0;padding:11px 20px;border-radius:7px;font-weight:600;font-size:13.5px;cursor:pointer;">Approve &amp; Execute</button>
-               <button type="submit" name="decision" value="reject" style="background:#FFFFFF;color:#B91C1C;border:1px solid #FCA5A5;padding:10px 18px;border-radius:7px;font-weight:600;font-size:13.5px;cursor:pointer;">Reject</button>
+               <button type="submit" name="decision" value="approve" style="background:#15803D;color:#FFFFFF;border:0;padding:11px 22px;border-radius:7px;font-weight:600;font-size:14px;cursor:pointer;">Approve &amp; Execute</button>
+               <button type="submit" name="decision" value="reject" style="background:#FFFFFF;color:#B91C1C;border:1px solid #FCA5A5;padding:10px 18px;border-radius:7px;font-weight:600;font-size:14px;cursor:pointer;">Reject</button>
              </form>`;
       res.writeHead(200, { ...baseHeaders, "Content-Type": "text/html; charset=utf-8" });
       return res.end(
@@ -216,7 +258,7 @@ export class LocalApprovalManager {
         this.pending.delete(token);
         res.writeHead(200, { ...baseHeaders, "Content-Type": "text/html; charset=utf-8" });
         return res.end(
-          `<!doctype html><html><body style="font-family:-apple-system,sans-serif;max-width:720px;margin:32px auto;"><h2>Approved &amp; Completed</h2><pre>${esc(JSON.stringify(entry.result, null, 2))}</pre><p>You can close this tab and return to your chat.</p></body></html>`,
+          `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Approved &amp; Completed</title></head><body style="margin:0;padding:36px 16px;background:#F5F2EB;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif;color:#141413;"><main style="max-width:760px;margin:0 auto;background:#FFFFFF;border:1px solid #DDD8CE;border-radius:12px;padding:28px 32px;box-shadow:0 12px 32px rgba(20,20,19,0.06);"><div style="display:inline-block;padding:4px 10px;border-radius:999px;background:#E6F4EA;color:#15803D;font-size:12px;font-weight:600;margin-bottom:10px;">✓ Verified &amp; Posted to SQLite Ledger</div><h2 style="margin:0 0 8px;font-size:24px;">Approved &amp; Completed</h2><p style="margin:0 0 18px;color:#57534E;font-size:14px;">Your action has been recorded with a SHA-256 audit entry. You can close this tab and return to your AI chat.</p>${renderHumanSummary(entry.result)}</main></body></html>`,
         );
       } catch (err) {
         entry.status = "failed";
