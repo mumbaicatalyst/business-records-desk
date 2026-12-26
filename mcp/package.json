@@ -1,6 +1,6 @@
 {
   "name": "business-records-desk-mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Local-first deterministic double-entry accounting MCP server with Apache ECharts analytics",
   "license": "MIT",
   "type": "module",

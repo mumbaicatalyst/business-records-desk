@@ -5,6 +5,8 @@ import { gstTreatments, validateIssuedInvoice } from "../lib/invoicing.mjs";
 import { buildProposalDraft } from "../lib/proposal-draft.mjs";
 import { listTaxPacks, getTaxPack } from "../lib/tax-packs.mjs";
 import { reconcileBankCsv } from "../lib/bank-reconcile.mjs";
+import { buildCashFlowStatement, buildCashForecast, buildClientStatement, renderClientStatementHtml } from "../lib/financial-reports.mjs";
+import { buildUpiUri, renderUpiQrSvg } from "../lib/upi-qr.mjs";
 import { sanitizeUntrustedValue } from "../lib/security.mjs";
 import { LocalApprovalManager } from "./approval-server.mjs";
 import { z } from "zod";
@@ -81,6 +83,7 @@ const key = z
   .regex(/^[A-Za-z0-9._:-]{1,160}$/)
   .describe("Stable unique key for this logical operation; reuse on retries.");
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const id = z.string().min(1).max(80);
 const rate = z
   .string()
   .max(18)
@@ -1138,6 +1141,7 @@ export function createServer({ readOnly = READ_ONLY_MODE } = {}) {
         expenses: s.expenses,
         invoices: s.invoices,
         payments: s.payments,
+        existingBankRows: s.bank || [],
         vendorRules: s.rules || [],
         dateWindowDays: date_window_days,
         rules: {
@@ -1638,6 +1642,238 @@ export function createServer({ readOnly = READ_ONLY_MODE } = {}) {
         ],
       };
     },
+  );
+
+  tool(
+    "client_statement",
+    "Read-only Statement of Account for a client across a date range (opening balance, invoices, payments, TDS withholdings, credit notes, running balance). Optionally renders a branded A4 PDF to the workspace statements/ folder.",
+    {
+      client_id: id,
+      from: iso.optional(),
+      to: iso.optional(),
+      render_pdf: z.boolean().default(false),
+    },
+    async ({ client_id, from, to, render_pdf }) => {
+      const s = await state();
+      const client = (s.clients || []).find((c) => c.id === client_id);
+      if (!client) throw Error("Client not found.");
+      const statement = buildClientStatement({
+        client,
+        invoices: s.invoices || [],
+        payments: s.payments || [],
+        creditNotes: s.creditNotes || [],
+        from,
+        to,
+        baseCurrency: s.settings?.baseCurrency || "INR",
+      });
+      if (render_pdf) {
+        const html = renderClientStatementHtml(statement, s.settings || {});
+        const pdfBytes = await renderPdf(html);
+        const dir = join(process.env.DATA_DIR, "statements");
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const safeName = `${client.name}-${to || new Date().toISOString().slice(0, 10)}`.replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 80);
+        const pdfPath = join(dir, `statement-${safeName}.pdf`);
+        writeFileSync(pdfPath, pdfBytes, { mode: 0o600 });
+        return { ...statement, pdf_path: pdfPath, pdf_bytes: pdfBytes.length };
+      }
+      return statement;
+    },
+    true,
+  );
+
+  tool(
+    "prepare_payment_reminder",
+    "Read-only collections helper: checks an open/overdue invoice (or all open invoices for a client), inspects prior reminder history to prevent double-nagging, picks the recommended dunning stage, and returns ready-to-review email/WhatsApp reminder copy plus a UPI payment link when applicable. Never sends automatically.",
+    {
+      invoice_id: id.optional(),
+      client_id: id.optional(),
+      as_of: iso.optional(),
+    },
+    async ({ invoice_id, client_id, as_of }) => {
+      const s = await state();
+      const today = as_of || new Date().toISOString().slice(0, 10);
+      const paidByInv = new Map();
+      for (const p of s.payments || []) {
+        paidByInv.set(p.invoice_id, (paidByInv.get(p.invoice_id) || 0) + Number(p.amount || 0) + Number(p.bank_charges || 0));
+      }
+      const creditByInv = new Map();
+      for (const cn of s.creditNotes || []) {
+        if (cn.status === "cancelled") continue;
+        creditByInv.set(cn.invoice_id, (creditByInv.get(cn.invoice_id) || 0) + Number(cn.total || 0));
+      }
+      const remindersByInv = new Map();
+      for (const r of s.invoiceReminders || []) {
+        const list = remindersByInv.get(r.invoice_id) || [];
+        list.push(r);
+        remindersByInv.set(r.invoice_id, list);
+      }
+      const candidates = (s.invoices || []).filter((inv) => {
+        if (inv.status !== "issued") return false;
+        if (invoice_id && inv.id !== invoice_id) return false;
+        if (client_id && inv.client_id !== client_id) return false;
+        const withheld = (inv.withholdings || []).reduce((sum, w) => sum + Number(w.amount || 0), 0);
+        const bal = Number(inv.total || 0) - (paidByInv.get(inv.id) || 0) - withheld - (creditByInv.get(inv.id) || 0);
+        return bal > 0;
+      });
+      const items = candidates.map((inv) => {
+        const client = (s.clients || []).find((c) => c.id === inv.client_id);
+        const withheld = (inv.withholdings || []).reduce((sum, w) => sum + Number(w.amount || 0), 0);
+        const balanceMinor = Number(inv.total || 0) - (paidByInv.get(inv.id) || 0) - withheld - (creditByInv.get(inv.id) || 0);
+        const daysOverdue = inv.due ? Math.round((Date.parse(today) - Date.parse(inv.due)) / 86_400_000) : 0;
+        const history = remindersByInv.get(inv.id) || [];
+        const stage = daysOverdue >= 30 ? "final_30d" : daysOverdue >= 15 ? "firm_15d" : daysOverdue >= 1 ? "gentle_7d" : "upcoming";
+        const alreadySentThisStage = history.some((h) => h.stage === stage);
+        const amtFormatted = `${inv.currency} ${(balanceMinor / 100).toFixed(2)}`;
+        const upiUri = inv.currency === "INR" && s.settings?.upiId ? buildUpiUri({ upiId: s.settings.upiId, payeeName: s.settings?.business || "", amountMinor: balanceMinor, note: inv.number || "" }) : null;
+        const subject = daysOverdue > 0
+          ? `Payment reminder: Invoice ${inv.number} (${amtFormatted} · ${daysOverdue}d overdue)`
+          : `Upcoming payment due: Invoice ${inv.number} (${amtFormatted} · Due ${inv.due})`;
+        const draftBody = `Hi ${client?.contact_name || client?.name || "there"},\n\nSharing a quick reminder regarding Invoice ${inv.number} (outstanding balance: ${amtFormatted}, due ${inv.due}).${upiUri ? `\n\nUPI ID: ${s.settings.upiId}` : ""}\n\nPlease let me know once processed or if you need anything else from my side.\n\nBest,\n${s.settings?.proprietor || s.settings?.business || ""}`;
+        return {
+          invoice_id: inv.id,
+          invoice_number: inv.number,
+          client_id: inv.client_id,
+          client_name: client?.name || "Unknown",
+          client_email: client?.email || "",
+          due_date: inv.due,
+          days_overdue: daysOverdue,
+          balance_minor: balanceMinor,
+          balance_formatted: amtFormatted,
+          recommended_stage: stage,
+          prior_reminders_count: history.length,
+          last_reminder_at: history[0]?.sent_at || null,
+          already_sent_recommended_stage: alreadySentThisStage,
+          upi_uri: upiUri,
+          upi_qr_available: Boolean(upiUri && renderUpiQrSvg({ upiId: s.settings.upiId, amountMinor: balanceMinor })),
+          suggested_subject: subject,
+          suggested_message: draftBody,
+        };
+      });
+      return { as_of: today, count: items.length, reminders: items, read_only: true };
+    },
+    true,
+  );
+
+  tool(
+    "record_payment_reminder",
+    "Log a sent payment reminder against an issued invoice so future reminder checks know when the client was last contacted.",
+    {
+      request_key: key,
+      invoice_id: id,
+      stage: z.enum(["upcoming", "gentle_7d", "firm_15d", "final_30d", "custom"]),
+      channel: z.enum(["email", "whatsapp", "phone", "other"]).default("email"),
+      recipient: z.string().max(160).optional(),
+      notes: z.string().max(500).optional(),
+    },
+    async ({ request_key, ...body }) => idempotentApi("/api/invoice-reminders", body, request_key),
+    false,
+  );
+
+  tool(
+    "save_financial_account",
+    "Create or update a bank account, credit card, wallet (e.g., Wise/Payoneer), or clearing account in the multi-account ledger. Posts a balanced opening balance journal entry when an opening_balance is provided on creation.",
+    {
+      request_key: key,
+      id: id.optional(),
+      name: z.string().min(1).max(120),
+      kind: z.enum(["bank", "credit_card", "wallet", "clearing"]).default("bank"),
+      currency: z.enum(SUPPORTED_CURRENCIES).optional(),
+      institution: z.string().max(120).optional(),
+      last4: z.string().max(8).optional(),
+      opening_balance: money.optional(),
+      opening_rate: rate.optional(),
+      opening_date: iso.optional(),
+      active: z.boolean().optional(),
+      notes: z.string().max(500).optional(),
+    },
+    async ({ request_key, ...body }) => idempotentApi("/api/financial-accounts", body, request_key),
+    false,
+  );
+
+  tool(
+    "list_financial_accounts",
+    "Read-only list of configured bank accounts, credit cards, and wallets with live base-currency ledger balances and recent inter-account transfers.",
+    {},
+    async () => {
+      const s = await state();
+      return {
+        base_currency: s.settings?.baseCurrency || "INR",
+        accounts: s.financialAccounts || [],
+        recent_transfers: (s.accountTransfers || []).slice(0, 20),
+      };
+    },
+    true,
+  );
+
+  tool(
+    "record_account_transfer",
+    "Record an inter-account transfer (e.g., Wise USD to HDFC INR, or checking to credit card payoff) with optional wire/FX fees. Posts a balanced double-entry journal entry including automatic realized FX gain/loss.",
+    {
+      request_key: key,
+      from_account_id: id,
+      to_account_id: id,
+      date: iso,
+      from_amount: money,
+      to_amount: money.optional(),
+      from_rate: rate.optional(),
+      to_rate: rate.optional(),
+      rate: rate.optional(),
+      fee_amount: money.optional(),
+      reference: z.string().max(120).optional(),
+      notes: z.string().max(500).optional(),
+    },
+    async ({ request_key, ...body }) => idempotentApi("/api/account-transfers", body, request_key),
+    false,
+  );
+
+  tool(
+    "cash_flow_statement",
+    "Read-only deterministic Cash Flow Statement broken into Operating, Investing (CAPEX), and Financing (owner infusions/drawings) activities with opening and closing cash balances.",
+    {
+      from: iso,
+      to: iso,
+    },
+    async ({ from, to }) => {
+      const s = await state();
+      return buildCashFlowStatement({
+        journal: s.journal || [],
+        payments: s.payments || [],
+        expenses: s.expenses || [],
+        ownerTransactions: s.ownerTransactions || [],
+        from,
+        to,
+        baseCurrency: s.settings?.baseCurrency || "INR",
+      });
+    },
+    true,
+  );
+
+  tool(
+    "cash_forecast",
+    "Read-only deterministic 30/60/90-day Cash Runway & Tax Reserve forecast combining current bank/account balances, open AR, active recurring plans, unpaid vendor bills, active subscriptions, and estimated tax set-aside.",
+    {
+      as_of: iso.optional(),
+      horizon_days: z.number().int().min(30).max(365).default(90),
+      estimated_tax_rate_percent: z.number().min(0).max(60).optional(),
+    },
+    async ({ as_of, horizon_days, estimated_tax_rate_percent }) => {
+      const s = await state();
+      return buildCashForecast({
+        journal: s.journal || [],
+        invoices: s.invoices || [],
+        payments: s.payments || [],
+        creditNotes: s.creditNotes || [],
+        recurringInvoices: s.recurringInvoices || [],
+        expenses: s.expenses || [],
+        subscriptions: s.subscriptions || [],
+        asOf: as_of || new Date().toISOString().slice(0, 10),
+        horizonDays: horizon_days,
+        baseCurrency: s.settings?.baseCurrency || "INR",
+        jurisdiction: s.settings?.taxJurisdiction || "IN",
+        estimatedTaxRatePercent: estimated_tax_rate_percent,
+      });
+    },
+    true,
   );
 
   server.registerTool(

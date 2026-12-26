@@ -10,6 +10,16 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid MC
 const rateLimitMax = Number(process.env.BRD_RATE_LIMIT || process.env.MUMBAI_MCP_RATE_LIMIT || 120);
 const oauthIssuer = (process.env.BRD_OAUTH_ISSUER || process.env.MUMBAI_MCP_OAUTH_ISSUER)?.replace(/\/+$/, "") || "";
 const resourceUrl = (process.env.BRD_RESOURCE_URL || process.env.MUMBAI_MCP_RESOURCE_URL)?.replace(/\/+$/, "") || "";
+const extraAllowedHosts = String(process.env.BRD_ALLOWED_HOSTS || process.env.MUMBAI_MCP_ALLOWED_HOSTS || "")
+  .split(",")
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
+const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, ...extraAllowedHosts]);
+if (resourceUrl) {
+  try {
+    allowedHosts.add(new URL(resourceUrl).host.toLowerCase());
+  } catch {}
+}
 
 const { createServer } = await import("./server.mjs");
 const expected = Buffer.from(token);
@@ -44,6 +54,9 @@ const listener = http.createServer(async (req, res) => {
     res.writeHead(status, { ...secHeaders, "Content-Type": "application/json", ...extra });
     res.end(JSON.stringify({ error: message }));
   };
+
+  const host = String(req.headers.host || "").trim().toLowerCase();
+  if (!host || !allowedHosts.has(host)) return reject(403, "Invalid Host header.");
 
   if (req.headers.origin) return reject(403, "Browser origins are not accepted.");
 

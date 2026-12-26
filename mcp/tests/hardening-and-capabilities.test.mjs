@@ -569,6 +569,37 @@ test("v0.5.0: OFX/QFX reconciliation, scan_inbox, render_proposal_pdf, and Time/
   assert.equal(rec.summary.matched_expenses, 1);
   assert.equal(rec.summary.unmatched_debits, 1);
   assert.equal(rec.items[1].classification.suggested_category, "Hosting");
+  assert.match(rec.items[0].row_hash, /^[0-9a-f]{64}$/);
+  assert.match(rec.items[1].row_hash, /^[0-9a-f]{64}$/);
+  assert.notEqual(rec.items[0].row_hash, rec.items[1].row_hash);
+
+  // Overlapping OFX statement re-import produces identical composite hashes & deduplicates repeated FITIDs
+  const overlappingOfx = `OFXHEADER:100
+<OFX>
+<BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261218<TRNAMT>-99.00<FITID>OFX-002<NAME>CLOUDFLARE WORKERS PRO</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261218<TRNAMT>-99.00<FITID>OFX-002<NAME>CLOUDFLARE WORKERS PRO</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261222<TRNAMT>-12.00<FITID>OFX-003<NAME>GITHUB INC</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1>
+</OFX>`;
+  const overlapRes = await client.callTool({
+    name: "reconcile_bank_csv",
+    arguments: { csv_text: overlappingOfx },
+  });
+  const overlap = JSON.parse(overlapRes.content[0].text);
+  assert.equal(overlap.summary.duplicate_rows_in_input, 1);
+  assert.equal(overlap.summary.total_rows, 2);
+  assert.equal(overlap.items[0].row_hash, rec.items[1].row_hash);
+
+  // CSV overlapping statements preserve legitimate identical same-day charges via occurrence index
+  const csv1 = "Date,Description,Debit,Credit\n2026-12-20,UBER TRIP,200.00,\n2026-12-20,UBER TRIP,200.00,\n";
+  const csv2 = "Date,Description,Debit,Credit\n2026-12-20,UBER TRIP,200.00,\n2026-12-20,UBER TRIP,200.00,\n2026-12-21,CLOUDFLARE,500.00,\n";
+  const csvRec1 = JSON.parse((await client.callTool({ name: "reconcile_bank_csv", arguments: { csv_text: csv1 } })).content[0].text);
+  const csvRec2 = JSON.parse((await client.callTool({ name: "reconcile_bank_csv", arguments: { csv_text: csv2 } })).content[0].text);
+  assert.equal(csvRec1.items.length, 2);
+  assert.notEqual(csvRec1.items[0].row_hash, csvRec1.items[1].row_hash);
+  assert.equal(csvRec2.items[0].row_hash, csvRec1.items[0].row_hash);
+  assert.equal(csvRec2.items[1].row_hash, csvRec1.items[1].row_hash);
 
   // 4. scan_inbox (creates inbox/ safely and detects new OFX file)
   const inboxDir = join(dir, "inbox");
@@ -603,4 +634,89 @@ test("v0.5.0: OFX/QFX reconciliation, scan_inbox, render_proposal_pdf, and Time/
   const pdfOut = JSON.parse(pdfRes.content[0].text);
   assert.ok(pdfOut.size_bytes > 5000);
   assert.ok(existsSync(pdfOut.pdf_path));
+
+  // 6. v0.6.0: Multi-account bank/wallet ledger + cross-currency transfer with auto FX gain/loss
+  const wiseRes = await client.callTool({
+    name: "save_financial_account",
+    arguments: {
+      request_key: "v060-acct-wise",
+      name: "Wise USD",
+      kind: "wallet",
+      currency: "USD",
+      institution: "Wise",
+      opening_balance: "2000.00",
+      opening_rate: "1",
+      opening_date: "2026-12-01",
+    },
+  });
+  const wise = JSON.parse(wiseRes.content[0].text);
+  const hdfcRes = await client.callTool({
+    name: "save_financial_account",
+    arguments: {
+      request_key: "v060-acct-checking",
+      name: "Mercury Checking",
+      kind: "bank",
+      currency: "USD",
+      institution: "Mercury",
+      last4: "4242",
+    },
+  });
+  const checking = JSON.parse(hdfcRes.content[0].text);
+  const xferRes = await client.callTool({
+    name: "record_account_transfer",
+    arguments: {
+      request_key: "v060-xfer-1",
+      from_account_id: wise.id,
+      to_account_id: checking.id,
+      date: "2026-12-10",
+      from_amount: "1000.00",
+      to_amount: "985.00",
+      fee_amount: "15.00",
+      reference: "WIRE-2026-12",
+    },
+  });
+  const xfer = JSON.parse(xferRes.content[0].text);
+  assert.equal(xfer.from_base_minor, 100000);
+  assert.equal(xfer.to_base_minor, 98500);
+  assert.equal(xfer.fee_base_minor, 1500);
+  assert.equal(xfer.fx_gain_loss_base_minor, 0);
+
+  const acctsRes = await client.callTool({ name: "list_financial_accounts", arguments: {} });
+  const accts = JSON.parse(acctsRes.content[0].text);
+  assert.equal(accts.accounts.length, 2);
+  assert.equal(accts.accounts.find((a) => a.id === checking.id).balance_base_minor, 98500);
+  assert.equal(accts.accounts.find((a) => a.id === wise.id).balance_base_minor, 100000);
+
+  // 7. v0.6.0: Cash Flow Statement & 90-Day Cash Runway / Tax Reserve Forecast
+  const cfRes = await client.callTool({
+    name: "cash_flow_statement",
+    arguments: { from: "2026-12-01", to: "2026-12-31" },
+  });
+  const cf = JSON.parse(cfRes.content[0].text);
+  assert.equal(cf.report, "cash_flow_statement");
+  assert.equal(cf.operating.bank_charges_minor, "1500");
+
+  const fcRes = await client.callTool({
+    name: "cash_forecast",
+    arguments: { as_of: "2026-12-26", horizon_days: 90, estimated_tax_rate_percent: 25 },
+  });
+  const fc = JSON.parse(fcRes.content[0].text);
+  assert.equal(fc.report, "cash_forecast");
+  assert.equal(fc.buckets.length, 3);
+  assert.ok(BigInt(fc.starting_cash_minor) > 0n);
+
+  // 8. v0.6.0: Client Statement + UPI QR SVG verification + Integrity check still balances to 0
+  const stmtRes = await client.callTool({
+    name: "client_statement",
+    arguments: { client_id: c1.id, from: "2026-12-01", to: "2026-12-31", render_pdf: true },
+  });
+  const stmt = JSON.parse(stmtRes.content[0].text);
+  assert.equal(stmt.report, "client_statement");
+  assert.ok(stmt.pdf_bytes > 5000);
+  assert.ok(existsSync(stmt.pdf_path));
+
+  const integRes = await client.callTool({ name: "verify_workspace_integrity", arguments: {} });
+  const integ = JSON.parse(integRes.content[0].text);
+  assert.equal(integ.ok, true);
+  assert.equal(integ.journal_net_sum, "0");
 });

@@ -163,7 +163,7 @@ export class LocalApprovalManager {
         "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self' blob: data:; object-src 'self' data:; form-action 'self';",
     };
 
-    const host = String(req.headers.host || "");
+    const host = String(req.headers.host || "").trim().toLowerCase();
     if (host !== `127.0.0.1:${this.port}` && host !== `localhost:${this.port}`) {
       res.writeHead(403, { ...baseHeaders, "Content-Type": "text/plain; charset=utf-8" });
       return res.end("Invalid Host header.");

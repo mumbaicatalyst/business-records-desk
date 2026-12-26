@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import net from 'node:net';
+import http from 'node:http';
 import {once} from 'node:events';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -26,6 +27,13 @@ test('HTTP transport requires authentication and uses isolated data',async()=>{
   assert.match(output,/listening on/);
   assert.equal((await fetch(url,{method:'POST'})).status,401);
   assert.equal((await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,Origin:'https://example.test'}})).status,403);
+  // DNS rebinding guard: reject non-loopback Host header even with valid Bearer token
+  const rebindStatus=await new Promise((resolveReq,rejectReq)=>{
+   const req=http.request({host:'127.0.0.1',port,path:'/mcp',method:'POST',headers:{Host:`evil.example:${port}`,Authorization:'Bearer '+token}},(res)=>{res.resume();resolveReq(res.statusCode);});
+   req.on('error',rejectReq);
+   req.end('{}');
+  });
+  assert.equal(rebindStatus,403);
   const transport=new StreamableHTTPClientTransport(new URL(url),{requestInit:{headers:{Authorization:'Bearer '+token}}});
   client=new Client({name:'http-test',version:'1.0.0'});
   await client.connect(transport);
