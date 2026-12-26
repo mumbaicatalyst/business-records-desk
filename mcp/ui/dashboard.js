@@ -26,6 +26,57 @@ const app = new App({ name: "Accounting Analytics", version: "1.0.0" }, {});
 const charts = new Map();
 let currentData = null;
 let currentTheme = "light";
+let currentRange = "ytd";
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+async function sendPromptToHost(promptText) {
+  try {
+    const caps = app.getHostCapabilities?.();
+    if (caps?.message) {
+      await app.sendMessage({ role: "user", content: [{ type: "text", text: promptText }] });
+      showToast("Sent prompt to AI chat");
+      return;
+    }
+  } catch {}
+  try {
+    await navigator.clipboard.writeText(promptText);
+    showToast("Copied follow-up prompt to clipboard");
+  } catch {
+    showToast(promptText.slice(0, 72) + "…");
+  }
+}
+
+function computeDateRange(rangeKey, meta) {
+  const today = meta?.today || new Date().toISOString().slice(0, 10);
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7));
+  const isIN = meta?.tax_jurisdiction === "IN";
+  const fyStart = isIN ? (m >= 4 ? y : y - 1) : y;
+  if (rangeKey === "month") {
+    return { from: `${y}-${String(m).padStart(2, "0")}-01`, to: today };
+  }
+  if (rangeKey === "quarter") {
+    const qStartMonth = Math.floor((m - 1) / 3) * 3 + 1;
+    return { from: `${y}-${String(qStartMonth).padStart(2, "0")}-01`, to: today };
+  }
+  if (rangeKey === "last_fy") {
+    return isIN
+      ? { from: `${fyStart - 1}-04-01`, to: `${fyStart}-03-31` }
+      : { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+  }
+  return {
+    from: isIN ? `${fyStart}-04-01` : `${y}-01-01`,
+    to: today,
+  };
+}
 
 const SYMBOLS = { INR: "₹", USD: "$", EUR: "€", GBP: "£", AED: "AED ", CAD: "CA$", AUD: "A$", SGD: "S$" };
 
@@ -330,17 +381,31 @@ function renderDashboard(data) {
     .map(([l, v]) => `<div class="f-item"><span>${esc(l)}</span><strong>${esc(v)}</strong></div>`)
     .join("");
 
-  // Overdue list
+  // Overdue list (clickable for instant follow-up drill-down)
   const tbody = document.getElementById("overdue-body");
   if (!ar_aging.top_overdue.length) {
     tbody.innerHTML = '<tr><td colspan="4" class="muted">All issued invoices are settled.</td></tr>';
   } else {
     tbody.innerHTML = ar_aging.top_overdue
-      .map(
-        (r) =>
-          `<tr><td>${esc(r.number)}</td><td>${esc(r.client)}</td><td>${r.days_overdue > 0 ? `${Number(r.days_overdue)}d overdue` : `Due ${esc(r.due_date)}`}</td><td class="num">${esc(fmtMoney(r.balance, r.currency))}</td></tr>`,
-      )
+      .map((r) => {
+        const statusStr = r.days_overdue > 0 ? `${Number(r.days_overdue)}d overdue` : `Due ${esc(r.due_date)}`;
+        const balStr = fmtMoney(r.balance, r.currency);
+        return `<tr class="clickable" data-inv="${esc(r.number)}" data-client="${esc(r.client)}" data-bal="${esc(balStr)}" data-status="${esc(statusStr)}"><td>${esc(r.number)}</td><td>${esc(r.client)}</td><td>${statusStr}<span class="act-link">Follow up →</span></td><td class="num">${esc(balStr)}</td></tr>`;
+      })
       .join("");
+  }
+
+  // Click-to-drill-down on Client Profitability bars
+  const clientChart = charts.get("chart-clients");
+  if (clientChart) {
+    clientChart.off("click");
+    clientChart.on("click", (params) => {
+      if (params?.name) {
+        sendPromptToHost(
+          `Show me a detailed profitability, payment history, and open-invoice breakdown for client "${params.name}".`,
+        );
+      }
+    });
   }
 }
 
@@ -349,8 +414,8 @@ async function reloadWith(overrides = {}) {
   if (statusEl) statusEl.textContent = "Refreshing…";
   try {
     const args = {
-      ...(currentData?.meta?.from ? { from: currentData.meta.from } : {}),
-      ...(currentData?.meta?.to ? { to: currentData.meta.to } : {}),
+      ...(overrides.from ? { from: overrides.from } : currentData?.meta?.from ? { from: currentData.meta.from } : {}),
+      ...(overrides.to ? { to: overrides.to } : currentData?.meta?.to ? { to: currentData.meta.to } : {}),
       basis: overrides.basis || currentData?.meta?.basis || "accrual",
     };
     const res = await app.callServerTool({ name: "analytics_dashboard", arguments: args });
@@ -387,19 +452,39 @@ window.addEventListener("resize", () => {
 });
 
 document.addEventListener("click", (e) => {
+  const rangeBtn = e.target.closest(".range-btn");
+  if (rangeBtn) {
+    currentRange = rangeBtn.dataset.range;
+    document.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === rangeBtn));
+    const { from, to } = computeDateRange(currentRange, currentData?.meta);
+    reloadWith({ from, to });
+    return;
+  }
   const basisBtn = e.target.closest(".basis-btn");
-  if (basisBtn) reloadWith({ basis: basisBtn.dataset.basis });
-  if (e.target.closest("#refresh-btn")) reloadWith();
+  if (basisBtn) {
+    reloadWith({ basis: basisBtn.dataset.basis });
+    return;
+  }
+  if (e.target.closest("#refresh-btn")) {
+    reloadWith();
+    return;
+  }
+  if (e.target.closest("#print-btn")) {
+    window.print();
+    return;
+  }
+  const overdueRow = e.target.closest("tr.clickable");
+  if (overdueRow) {
+    const { inv, client, bal, status } = overdueRow.dataset;
+    sendPromptToHost(
+      `Draft a polite payment reminder email for ${client} regarding invoice ${inv} (outstanding balance ${bal}, ${status}).`,
+    );
+    return;
+  }
   if (e.target.closest("#ask-ai-btn")) {
-    app.sendMessage({
-      role: "user",
-      content: [
-        {
-          type: "text",
-          text: "Review my current analytics dashboard: highlight overdue collections, margin drivers, and my top 3 financial actions for this week.",
-        },
-      ],
-    });
+    sendPromptToHost(
+      "Review my current analytics dashboard: highlight overdue collections, margin drivers, and my top 3 financial actions for this week.",
+    );
   }
 });
 

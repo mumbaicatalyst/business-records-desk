@@ -33,7 +33,7 @@ Ask your AI *"Open my accounting analytics dashboard"* (or launch **Accounting A
 ![Interactive Apache ECharts Analytics Dashboard with synthetic demo data](docs/screenshots/analytics-dashboard.png)
 
 - **6 live charts:** Monthly Revenue vs. OPEX & Net Profit, Money-Flow Sankey (Clients → Revenue → OPEX / Profit), Client Profitability, Expense Breakdown, Receivables Aging, and **Jurisdiction-Aware Health & Threshold Gauges** (US: Net Margin & Collections; India: GST ₹20L & 44ADA ₹75L; UK/UAE: VAT registration thresholds).
-- **Interactive controls:** Toggle **Accrual vs. Cash** basis live, refresh straight from SQLite, and click **Ask AI for Insights** to jump back into chat.
+- **Interactive controls:** Switch **Month / Quarter / YTD / Last FY** and **Accrual vs. Cash** live on SQLite, click any overdue invoice row or client bar to drill down / draft a reminder in chat, and click **Print / PDF** for a clean board-ready report.
 
 ### Out-of-Band Human Approval (Works in Every AI Client)
 
@@ -124,7 +124,8 @@ node mcp/bin/cli.mjs --demo
 3. **Proposals & milestones:** *"Create a draft USD proposal for Harbor Logistics with 2 milestones ($2,000 kickoff, $2,000 launch), then mark it signed once I confirm."*
 4. **Invoices & collections:** *"Draft an invoice for Acme Robotics for ₹50,000, review it, and give me the approval link to issue it."*
 5. **Multi-currency & wire fees:** *"Record payment of $1,975 plus $25 bank wire charges against invoice INV-2627-002 at rate 84.80."*
-6. **Bank & UPI CSV reconciliation:** *"Reconcile this bank statement CSV against my expenses and invoices, and flag likely business vs. personal unmatched rows."*
+6. **Bank & UPI statement reconciliation (`CSV` / `OFX` / `QFX`) + `inbox/`:** *"Scan my inbox folder for new receipts and bank statements, reconcile my December OFX statement, and apply my learned vendor categories."*
+7. **Proposal PDFs & Retainer/Time burn:** *"Render a branded A4 PDF of the Q1 proposal for Acme Robotics, check my retainer burn hours, and draft an invoice for any unbilled overage."*
 7. **Financial statements:** *"Give me my accrual and cash Profit & Loss, Balance Sheet, AR Aging, and Client Profitability for Q3."*
 8. **Tax year-end & CA handoff:** *"Export my Accountant ZIP Pack for FY 2026-27 and lock the accounting period through 2026-03-31."*
 9. **Cryptographic integrity check:** *"Verify workspace integrity—check that my journal balances to zero, all PDFs match their SHA-256 hashes, and the audit chain is unbroken."*
@@ -134,7 +135,7 @@ node mcp/bin/cli.mjs --demo
 ## Core Capabilities
 
 - **Double-entry SQLite ledger:** Fixed-precision integer minor units (`BigInt`), balanced journal enforcement, 8 supported ISO-4217 currencies (`INR`, `USD`, `EUR`, `GBP`, `AED`, `CAD`, `AUD`, `SGD`), and historical FX evidence.
-- **Full business lifecycle via MCP (60+ tools):** Clients, projects, multi-currency proposal drafts & signing, invoice drafts/holds/issuance/corrections/cancellations, numbered credit notes, partial payments + wire-fee splits, TDS/withholding + certificate tracking, expenses & client/project allocations, billable expenses, vendor bills, subscriptions, fixed assets & depreciation, owner drawings/reimbursements, and recurring billing plans.
+- **Full business lifecycle via MCP (65+ tools):** Clients, projects, multi-currency proposal drafts, **branded A4 proposal PDFs (`render_proposal_pdf`)**, signing, **time logging & retainer burn tracking (`log_time`, `retainer_burn_report`, `invoice_unbilled_time`)**, **workspace `inbox/` scanner (`scan_inbox`)**, **CSV + OFX/QFX bank reconciliation with learned vendor rules**, invoice drafts/holds/issuance/corrections/cancellations, numbered credit notes, partial payments + wire-fee splits, TDS/withholding + certificate tracking, expenses & client/project allocations, billable expenses, vendor bills, subscriptions, fixed assets & depreciation, owner drawings/reimbursements, and recurring billing plans.
 - **Deterministic financial statements:** Server-computed Profit & Loss (accrual & cash), Balance Sheet (`Assets = Liabilities + Equity`), AR Aging buckets, Client & Project Profitability, and a pure-Node **Accountant ZIP Pack** (CSVs, JSONs, and cleanly renamed linked PDFs).
 - **Pluggable country tax packs (`tax-packs/`):** Ships with **United States (`us-2026`)**, **India (`in-fy2026-27`)**, **United Kingdom (`uk-2026-27`)**, and **UAE (`ae-2026`)** — with Canada, Australia, Singapore, Germany, and 12+ more markets on our [Country Tax Packs Roadmap & Contributing Guide](CONTRIBUTING.md).
 - **Clear scope boundary:** Business Records Desk is a **deterministic double-entry bookkeeping and CPA/CA-ready records engine** — not a payroll processor (W-2/PF) or direct IRS/GST e-filing portal. It keeps your books balanced, audit-hashed, and ready for 1-click CPA/CA handoff.

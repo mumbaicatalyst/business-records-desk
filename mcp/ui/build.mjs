@@ -150,10 +150,35 @@ const html = `<!doctype html>
   .f-item span { font-size: 11px; color: var(--muted); }
   .f-item strong { font-size: 14px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
   th { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
   td.num, th.num { text-align: right; white-space: nowrap; }
+  tbody tr.clickable { cursor: pointer; transition: background-color 120ms ease; }
+  tbody tr.clickable:hover { background: var(--card-subtle); }
+  .act-link { color: var(--accent); font-weight: 600; font-size: 11px; margin-left: 8px; }
+  .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    background: var(--active-bg);
+    color: var(--active-ink);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease;
+    z-index: 99;
+  }
+  .toast.show { opacity: 1; }
   .muted { color: var(--muted); }
+  @media print {
+    body { background: #FFFFFF !important; padding: 0; }
+    .controls, .act-link, .toast { display: none !important; }
+    .card, .kpi, .f-item { break-inside: avoid; box-shadow: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -164,9 +189,15 @@ const html = `<!doctype html>
     </div>
     <div class="controls">
       <span class="pill" id="status-pill">Connecting…</span>
+      <button class="range-btn" data-range="month">Month</button>
+      <button class="range-btn" data-range="quarter">Quarter</button>
+      <button class="range-btn active" data-range="ytd">YTD</button>
+      <button class="range-btn" data-range="last_fy">Last FY</button>
+      <span class="sep"></span>
       <button class="basis-btn active" data-basis="accrual">Accrual</button>
       <button class="basis-btn" data-basis="cash">Cash</button>
       <button id="refresh-btn">Refresh</button>
+      <button id="print-btn">Print / PDF</button>
       <button id="ask-ai-btn">Ask AI for Insights</button>
     </div>
   </div>
@@ -197,12 +228,13 @@ const html = `<!doctype html>
   </div>
 
   <div class="card">
-    <h2>Open &amp; Overdue Invoices</h2>
+    <h2>Open &amp; Overdue Invoices <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0;">(click any row to draft a reminder in chat)</span></h2>
     <table>
       <thead><tr><th>Invoice</th><th>Client</th><th>Status</th><th class="num">Balance</th></tr></thead>
       <tbody id="overdue-body"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
     </table>
   </div>
+  <div class="toast" id="toast"></div>
 
   <script>${jsBundle}</script>
 </body>

@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS bank_rows(id TEXT PRIMARY KEY,hash TEXT UNIQUE,date T
 CREATE TABLE IF NOT EXISTS fixed_assets(id TEXT PRIMARY KEY,name TEXT NOT NULL,asset_class TEXT NOT NULL,acquired_on TEXT NOT NULL,put_to_use TEXT NOT NULL,cost INTEGER NOT NULL,currency TEXT NOT NULL,rate TEXT NOT NULL,base INTEGER NOT NULL,business_use_percent INTEGER NOT NULL,vehicle_kind TEXT,electric_vehicle INTEGER NOT NULL DEFAULT 0,opening_wdv INTEGER,expense_id TEXT UNIQUE REFERENCES expenses(id),client_id TEXT REFERENCES clients(id),notes TEXT,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS credit_notes(id TEXT PRIMARY KEY,number TEXT NOT NULL UNIQUE,invoice_id TEXT NOT NULL REFERENCES invoices(id),client_id TEXT NOT NULL REFERENCES clients(id),date TEXT NOT NULL,currency TEXT NOT NULL,rate TEXT NOT NULL,subtotal INTEGER NOT NULL,tax INTEGER NOT NULL DEFAULT 0,total INTEGER NOT NULL,base INTEGER NOT NULL,reason TEXT NOT NULL,lines TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'issued',created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS owner_transactions(id TEXT PRIMARY KEY,kind TEXT NOT NULL,date TEXT NOT NULL,currency TEXT NOT NULL,rate TEXT NOT NULL,amount INTEGER NOT NULL,base INTEGER NOT NULL,reference TEXT,notes TEXT,created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS time_entries(id TEXT PRIMARY KEY,client_id TEXT NOT NULL REFERENCES clients(id),project_id TEXT REFERENCES projects(id),date TEXT NOT NULL,hours REAL NOT NULL,billable INTEGER NOT NULL DEFAULT 1,hourly_rate INTEGER NOT NULL DEFAULT 0,currency TEXT NOT NULL DEFAULT 'USD',amount_minor INTEGER NOT NULL DEFAULT 0,description TEXT NOT NULL,billed_invoice_id TEXT REFERENCES invoices(id),created TEXT NOT NULL);
 `);
 if(!db.prepare('PRAGMA table_info(expenses)').all().some(c=>c.name==='expenditure_type'))db.exec("ALTER TABLE expenses ADD COLUMN expenditure_type TEXT NOT NULL DEFAULT 'OPEX'");
 for(const [table,column,definition] of [['audit','prev_hash','TEXT'],['audit','entry_hash','TEXT'],['payments','bank_charges','INTEGER NOT NULL DEFAULT 0'],['clients','tds_basis','TEXT'],['clients','tax_certificate','TEXT'],['invoices','gst_details','TEXT'],['invoices','issued_html','TEXT'],['invoices','revision_reason','TEXT'],['invoice_withholdings','certificate_type','TEXT'],['invoice_withholdings','certificate_date','TEXT'],['invoice_withholdings','base','INTEGER'],['payments','rate_source','TEXT'],['payments','rate_date','TEXT'],['recurring_invoices','rate_source','TEXT'],['recurring_invoices','rate_date','TEXT'],['subscriptions','renewal_anchor','INTEGER'],['clients','payment_due_days','INTEGER'],['clients','tax_id','TEXT'],['clients','gstin','TEXT'],['clients','pan','TEXT'],['clients','tds_section','TEXT'],['clients','tds_percent','REAL NOT NULL DEFAULT 0'],['clients','gst_treatment','TEXT'],['invoices','revision_of','TEXT REFERENCES invoices(id)'],['invoices','snapshot','TEXT'],['invoices','status',"TEXT NOT NULL DEFAULT 'issued'"],['invoices','terms',"TEXT NOT NULL DEFAULT '[]'"],['invoices','rate_date','TEXT'],['invoices','rate_source','TEXT'],['invoices','recurring_id','TEXT'],['invoices','recurring_period','TEXT'],['invoices','project_id','TEXT REFERENCES projects(id)'],['invoices','billing_code','TEXT'],['invoices','client_code','TEXT'],['invoices','service_period','TEXT'],['invoices','tax','INTEGER NOT NULL DEFAULT 0'],['invoices','tds_estimate','INTEGER NOT NULL DEFAULT 0'],['invoices','issued_pdf_path','TEXT'],['invoices','issued_json_path','TEXT'],['invoices','cancelled_at','TEXT'],['invoices','cancellation_reason','TEXT'],['recurring_invoices','project_id','TEXT REFERENCES projects(id)'],['recurring_invoices','auto_prepare','INTEGER NOT NULL DEFAULT 0'],['recurring_invoices','first_issued','INTEGER NOT NULL DEFAULT 0'],['expenses','paid_date','TEXT'],['expenses','invoice_number','TEXT'],['clients','address','TEXT'],['clients','phone','TEXT'],['clients','business_type','TEXT'],['clients','business_type_other','TEXT'],['clients','contact_name','TEXT']])if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
@@ -83,6 +84,7 @@ db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS invoices_recurring_period ON invoices
 CREATE INDEX IF NOT EXISTS idx_journal_date ON journal(date);
 CREATE INDEX IF NOT EXISTS idx_journal_source ON journal(source);
 CREATE INDEX IF NOT EXISTS idx_invoices_status_date ON invoices(status,date);
+CREATE INDEX IF NOT EXISTS idx_time_entries_client_project ON time_entries(client_id,project_id,date);
 CREATE INDEX IF NOT EXISTS idx_invoices_client ON invoices(client_id);
 CREATE INDEX IF NOT EXISTS idx_payments_invoice_date ON payments(invoice_id,date);
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
@@ -138,7 +140,7 @@ function tx(fn){
   }catch(e){db.exec('ROLLBACK');throw e;}
 }
 
-const idempotentPaths=new Set(['/api/hold-number','/api/release-number','/api/business-tax','/api/clients/update','/api/projects','/api/projects/update','/api/client-tax-profile','/api/link-document','/api/expense-edit','/api/invoice-revision','/api/invoice-cancel','/api/invoice-import','/api/recurring-invoices','/api/recurring-invoices/toggle','/api/recurring-invoices/generate-due','/api/clients','/api/expenses','/api/invoice-drafts','/api/payments','/api/pay-bill','/api/invoice-withholding','/api/withholding-certificate','/api/contracts/import','/api/contracts/sign','/api/subscriptions/save','/api/subscriptions/renew','/api/billable-expenses/create','/api/billable-expenses/invoice','/api/assets','/api/credit-notes','/api/owner-transactions','/api/period-lock','/api/workspace/setup','/api/payment-details']);
+const idempotentPaths=new Set(['/api/hold-number','/api/release-number','/api/business-tax','/api/clients/update','/api/projects','/api/projects/update','/api/client-tax-profile','/api/link-document','/api/expense-edit','/api/invoice-revision','/api/invoice-cancel','/api/invoice-import','/api/recurring-invoices','/api/recurring-invoices/toggle','/api/recurring-invoices/generate-due','/api/clients','/api/expenses','/api/invoice-drafts','/api/payments','/api/pay-bill','/api/invoice-withholding','/api/withholding-certificate','/api/contracts/import','/api/contracts/sign','/api/subscriptions/save','/api/subscriptions/renew','/api/billable-expenses/create','/api/billable-expenses/invoice','/api/assets','/api/credit-notes','/api/owner-transactions','/api/period-lock','/api/workspace/setup','/api/payment-details','/api/time-entries','/api/time-entries/invoice']);
 function canonicalJson(value){
   if(Array.isArray(value))return '['+value.map(canonicalJson).join(',')+']';
   if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonicalJson(value[key])).join(',')+'}';
@@ -345,6 +347,8 @@ export function verifyDocument(id){
     throw Error('Missing or altered evidence. Restore a verified copy.');
 }
 export function documentDigest(id){return get('SELECT hash FROM documents WHERE id=?',id)?.hash;}
+export function documentRecord(id){return get('SELECT id,name,mime,hash,path FROM documents WHERE id=?',id);}
+export function documentHashes(){return all('SELECT hash FROM documents WHERE hash IS NOT NULL').map(r=>r.hash);}
 export function documentForSource(key){
   if(typeof key!=='string'||!/^[A-Za-z0-9._:-]{1,200}$/.test(key))throw Error('Invalid document source key.');
   if(!get("SELECT name FROM sqlite_master WHERE type='table' AND name='mcp_document_sources'"))return null;
@@ -1247,6 +1251,108 @@ if(method==='POST'&&path==='/api/reports/financial')return consistentRead(()=>{
 if(method==='POST'&&path==='/api/reports/analytics')return consistentRead(()=>{
   const s=snapshot();
   return buildAnalyticsDashboard({snapshot:s,today:todayIndia(),from:b.from,to:b.to,basis:b.basis||'accrual'});
+});
+if(method==='POST'&&path==='/api/time-entries')return tx(()=>{
+  const clientId=text(b.client_id);
+  const client=get('SELECT * FROM clients WHERE id=?',clientId);
+  if(!client)throw Error('Client not found.');
+  const projectId=text(b.project_id)||null;
+  const project=projectId?get('SELECT * FROM projects WHERE id=? AND client_id=?',projectId,clientId):null;
+  if(projectId&&!project)throw Error('Project not found for this client.');
+  const day=date(b.date);
+  const hours=Number(b.hours);
+  if(!Number.isFinite(hours)||hours<=0||hours>24)throw Error('Enter hours between 0.01 and 24.');
+  const desc=text(b.description,500);
+  if(!desc)throw Error('Enter a short description of the work.');
+  const billable=b.billable===false?0:1;
+  const curr=currency(b.currency||project?.currency||settings().baseCurrency||'USD');
+  const rateMinor=b.hourly_rate!=null&&b.hourly_rate!==''?minor(b.hourly_rate):Number(project?.hourly_rate||0);
+  if(rateMinor<0)throw Error('Hourly rate cannot be negative.');
+  const amountMinor=billable&&rateMinor>0?Math.round(hours*rateMinor):0;
+  const id=randomUUID();
+  run(
+    'INSERT INTO time_entries(id,client_id,project_id,date,hours,billable,hourly_rate,currency,amount_minor,description,billed_invoice_id,created) VALUES(?,?,?,?,?,?,?,?,?,?,NULL,?)',
+    id,clientId,projectId,day,Math.round(hours*100)/100,billable,rateMinor,curr,amountMinor,desc,new Date().toISOString()
+  );
+  audit('time_entry.logged',id);
+  return {id,client_id:clientId,project_id:projectId,date:day,hours:Math.round(hours*100)/100,billable:Boolean(billable),hourly_rate_minor:rateMinor,currency:curr,amount_minor:amountMinor,description:desc};
+});
+if(method==='POST'&&path==='/api/reports/retainer-burn')return consistentRead(()=>{
+  const from=b.from?date(b.from):'0000-01-01';
+  const to=b.to?date(b.to):'9999-12-31';
+  const clientFilter=text(b.client_id)||null;
+  const projectFilter=text(b.project_id)||null;
+  const clientsById=new Map(all('SELECT id,name FROM clients').map(c=>[c.id,c.name]));
+  const projects=all('SELECT * FROM projects').filter(p=>(!clientFilter||p.client_id===clientFilter)&&(!projectFilter||p.id===projectFilter));
+  const entries=all('SELECT * FROM time_entries WHERE date>=? AND date<=? ORDER BY date DESC',from,to)
+    .filter(e=>(!clientFilter||e.client_id===clientFilter)&&(!projectFilter||e.project_id===projectFilter));
+  const byProject=new Map();
+  for(const p of projects){
+    byProject.set(p.id,{
+      project_id:p.id,project_name:p.name,client_id:p.client_id,client_name:clientsById.get(p.client_id)||'',
+      billing_type:p.billing_type,currency:p.currency||settings().baseCurrency||'USD',
+      budget_hours:p.budget_hours!=null?Number(p.budget_hours):null,
+      hourly_rate_minor:Number(p.hourly_rate||0),
+      logged_hours:0,billable_hours:0,unbilled_hours:0,billed_hours:0,unbilled_amount_minor:0,entries_count:0,
+    });
+  }
+  for(const e of entries){
+    const key=e.project_id||`client:${e.client_id}`;
+    if(!byProject.has(key)){
+      byProject.set(key,{
+        project_id:e.project_id,project_name:e.project_id?'Unknown project':'Unassigned client time',
+        client_id:e.client_id,client_name:clientsById.get(e.client_id)||'',
+        billing_type:'time_materials',currency:e.currency,budget_hours:null,hourly_rate_minor:e.hourly_rate,
+        logged_hours:0,billable_hours:0,unbilled_hours:0,billed_hours:0,unbilled_amount_minor:0,entries_count:0,
+      });
+    }
+    const row=byProject.get(key);
+    row.logged_hours=Math.round((row.logged_hours+Number(e.hours))*100)/100;
+    row.entries_count+=1;
+    if(e.billable){
+      row.billable_hours=Math.round((row.billable_hours+Number(e.hours))*100)/100;
+      if(e.billed_invoice_id){
+        row.billed_hours=Math.round((row.billed_hours+Number(e.hours))*100)/100;
+      }else{
+        row.unbilled_hours=Math.round((row.unbilled_hours+Number(e.hours))*100)/100;
+        row.unbilled_amount_minor+=Number(e.amount_minor||0);
+      }
+    }
+  }
+  const summary=[...byProject.values()].map(r=>({
+    ...r,
+    burn_percent:r.budget_hours&&r.budget_hours>0?Math.round((r.logged_hours/r.budget_hours)*1000)/10:null,
+    overage_hours:r.budget_hours&&r.budget_hours>0&&r.logged_hours>r.budget_hours?Math.round((r.logged_hours-r.budget_hours)*100)/100:0,
+    unbilled_amount:(r.unbilled_amount_minor/100).toFixed(2),
+  }));
+  return {from:b.from||null,to:b.to||null,projects:summary,entries:entries.slice(0,100)};
+});
+if(method==='POST'&&path==='/api/time-entries/invoice')return tx(()=>{
+  const clientId=text(b.client_id);
+  const projectId=text(b.project_id)||null;
+  const day=date(b.date),due=date(b.due);
+  if(due<day)throw Error('Due date cannot precede invoice date.');
+  const rows=all(
+    'SELECT * FROM time_entries WHERE client_id=? AND billable=1 AND billed_invoice_id IS NULL'+(projectId?' AND project_id=?':''),
+    ...(projectId?[clientId,projectId]:[clientId])
+  ).filter(r=>r.amount_minor>0);
+  if(!rows.length)throw Error('No unbilled billable time entries with a positive rate found.');
+  const curr=rows[0].currency;
+  if(rows.some(r=>r.currency!==curr))throw Error('All selected time entries must share one currency.');
+  const baseCurr=settings().baseCurrency||'INR';
+  const rate=curr===baseCurr?'1':String(b.rate||'');
+  const lines=rows.map(r=>({description:`${r.date} · ${r.description} (${r.hours}h)`,amount:r.amount_minor}));
+  const total=lines.reduce((s,l)=>s+l.amount,0);
+  const base=curr===baseCurr?total:convert(total,rate);
+  const id=randomUUID();
+  run(
+    "INSERT INTO invoices(id,number,client_id,project_id,date,due,currency,rate,total,base,lines,notes,created,status,terms,rate_date,rate_source,recurring_id,recurring_period) VALUES(?,NULL,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?)",
+    id,clientId,projectId,day,due,curr,rate,total,base,JSON.stringify(lines),text(b.notes,1000),new Date().toISOString(),'[]',
+    curr===baseCurr?day:date(b.rate_date||day),curr===baseCurr?`Original ${curr} invoice`:text(b.rate_source,500),null,null
+  );
+  for(const r of rows)run('UPDATE time_entries SET billed_invoice_id=? WHERE id=?',id,r.id);
+  audit('time_entries.invoiced',id);
+  return {invoice_draft_id:id,entries_billed:rows.length,currency:curr,total_minor:total,total:(total/100).toFixed(2)};
 });
 if(method==='GET'&&path==='/api/verify-integrity')return consistentRead(()=>{
   const perms=enforceWorkspacePermissions(dataDir);

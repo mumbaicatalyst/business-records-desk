@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -422,4 +422,185 @@ test("CLI --demo --country IN launches the India INR demo with GST/44ADA gauges"
   assert.equal(dash.structuredContent.meta.base_currency, "INR");
   assert.equal(dash.structuredContent.meta.tax_jurisdiction, "IN");
   assert.equal(dash.structuredContent.thresholds.gauges[0].name, "GST ₹20L");
+});
+
+test("v0.5.0: OFX/QFX reconciliation, scan_inbox, render_proposal_pdf, and Time/Retainer Burn workflow", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "brd-v050-"));
+  const client = new Client({ name: "v050-test", version: "1.0.0" }, { capabilities: {} });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve("bin/cli.mjs"), "--data-dir", dir],
+      stderr: "pipe",
+    }),
+  );
+  t.after(() => client.close());
+
+  // 1. Setup workspace + client + retainer project with 10h budget @ $150/h
+  await client.callTool({
+    name: "setup_workspace",
+    arguments: {
+      request_key: "v050-setup",
+      business: "Northstar Studio LLC",
+      baseCurrency: "USD",
+      taxJurisdiction: "US",
+      invoicePrefix: "NS",
+      numbering: "calendar_year",
+    },
+  });
+  const cliRes = await client.callTool({
+    name: "create_client",
+    arguments: { request_key: "v050-c1", name: "Acme Robotics Inc", email: "ap@acme.example" },
+  });
+  const c1 = JSON.parse(cliRes.content[0].text);
+  const projRes = await client.callTool({
+    name: "create_project",
+    arguments: {
+      request_key: "v050-p1",
+      client_id: c1.id,
+      name: "AI Retainer",
+      billing_type: "retainer",
+      currency: "USD",
+      budget_hours: 10,
+      hourly_rate: "150.00",
+    },
+  });
+  const p1 = JSON.parse(projRes.content[0].text);
+
+  // 2. Log 12.5h across 2 entries (2.5h overage) -> retainer_burn_report -> invoice_unbilled_time
+  await client.callTool({
+    name: "log_time",
+    arguments: {
+      request_key: "v050-t1",
+      client_id: c1.id,
+      project_id: p1.id,
+      date: "2026-12-10",
+      hours: 8,
+      description: "Workflow architecture & MCP integration",
+    },
+  });
+  await client.callTool({
+    name: "log_time",
+    arguments: {
+      request_key: "v050-t2",
+      client_id: c1.id,
+      project_id: p1.id,
+      date: "2026-12-12",
+      hours: 4.5,
+      description: "Production rollout & QA",
+    },
+  });
+  const burnRes = await client.callTool({ name: "retainer_burn_report", arguments: { project_id: p1.id } });
+  const burn = JSON.parse(burnRes.content[0].text);
+  assert.equal(burn.projects[0].logged_hours, 12.5);
+  assert.equal(burn.projects[0].overage_hours, 2.5);
+  assert.equal(burn.projects[0].burn_percent, 125);
+  assert.equal(burn.projects[0].unbilled_amount, "1875.00");
+
+  const invTimeRes = await client.callTool({
+    name: "invoice_unbilled_time",
+    arguments: {
+      request_key: "v050-inv-time",
+      client_id: c1.id,
+      project_id: p1.id,
+      date: "2026-12-15",
+      due: "2026-12-30",
+    },
+  });
+  const invTime = JSON.parse(invTimeRes.content[0].text);
+  assert.equal(invTime.entries_billed, 2);
+  assert.equal(invTime.total, "1875.00");
+
+  // Re-running with a fresh key must fail cleanly (zero double-billing!)
+  const secondInv = await client.callTool({
+    name: "invoice_unbilled_time",
+    arguments: {
+      request_key: "v050-inv-time-2",
+      client_id: c1.id,
+      project_id: p1.id,
+      date: "2026-12-15",
+      due: "2026-12-30",
+    },
+  });
+  assert.equal(Boolean(secondInv.isError), true);
+
+  // 3. OFX statement parsing + learned vendor auto-categorization
+  const expRes = await client.callTool({
+    name: "record_expense",
+    arguments: {
+      request_key: "v050-exp1",
+      vendor: "Cloudflare",
+      description: "Workers hosting",
+      category: "Hosting",
+      date: "2026-12-05",
+      currency: "USD",
+      amount: "45.00",
+      paid: true,
+      paid_date: "2026-12-05",
+      rememberCategory: true,
+    },
+  });
+  assert.equal(Boolean(expRes.isError), false);
+  const ofxSample = `OFXHEADER:100
+<OFX>
+<BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN>
+<TRNTYPE>DEBIT
+<DTPOSTED>20261205
+<TRNAMT>-45.00
+<FITID>OFX-001
+<NAME>CLOUDFLARE INC
+</STMTTRN>
+<STMTTRN>
+<TRNTYPE>DEBIT
+<DTPOSTED>20261218
+<TRNAMT>-99.00
+<FITID>OFX-002
+<NAME>CLOUDFLARE WORKERS PRO
+</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1>
+</OFX>`;
+  const recRes = await client.callTool({
+    name: "reconcile_bank_csv",
+    arguments: { csv_text: ofxSample },
+  });
+  const rec = JSON.parse(recRes.content[0].text);
+  assert.equal(rec.summary.format, "ofx");
+  assert.equal(rec.summary.matched_expenses, 1);
+  assert.equal(rec.summary.unmatched_debits, 1);
+  assert.equal(rec.items[1].classification.suggested_category, "Hosting");
+
+  // 4. scan_inbox (creates inbox/ safely and detects new OFX file)
+  const inboxDir = join(dir, "inbox");
+  mkdirSync(inboxDir, { recursive: true });
+  writeFileSync(join(inboxDir, "dec-2026.ofx"), ofxSample);
+  const scanRes = await client.callTool({ name: "scan_inbox", arguments: {} });
+  const scan = JSON.parse(scanRes.content[0].text);
+  assert.equal(scan.new_files, 1);
+  assert.equal(scan.items[0].kind, "bank_statement_ofx");
+  assert.equal(scan.items[0].recommended_tool, "reconcile_bank_csv");
+
+  // 5. create_proposal_draft -> render_proposal_pdf
+  const propRes = await client.callTool({
+    name: "create_proposal_draft",
+    arguments: {
+      request_key: "v050-prop1",
+      client_id: c1.id,
+      title: "Q1 2027 AI Automation Retainer",
+      issue_date: "2026-12-26",
+      valid_until: "2027-01-15",
+      currency: "USD",
+      scope: "Ongoing workflow automation and MCP tooling.",
+      deliverables: ["Monthly workflow audits", "Priority MCP support"],
+      milestones: [{ billing_code: "M1", name: "Kickoff & Setup", amount: "4500.00" }],
+    },
+  });
+  const prop = JSON.parse(propRes.content[0].text);
+  const pdfRes = await client.callTool({
+    name: "render_proposal_pdf",
+    arguments: { request_key: "v050-prop-pdf", document_id: prop.document_id },
+  });
+  const pdfOut = JSON.parse(pdfRes.content[0].text);
+  assert.ok(pdfOut.size_bytes > 5000);
+  assert.ok(existsSync(pdfOut.pdf_path));
 });
