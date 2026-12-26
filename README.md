@@ -6,6 +6,8 @@
 
 **Stop paying for bloated accounting SaaS. Turn Claude, Antigravity, Gemini CLI, Cursor, or ChatGPT into your private, deterministic, double-entry accounting workspace—with interactive Apache ECharts analytics.**
 
+![Business Records Desk 18-second walkthrough with synthetic demo data](docs/screenshots/demo-hero.gif)
+
 Business Records Desk is a local-first accounting ledger and **Model Context Protocol (MCP)** server backed by SQLite, fixed-precision `BigInt` math, and an interactive **MCP App** analytics dashboard. Pair it with the Gmail, Google Drive, and Calendar plugins you already use in your AI client, or run the optional Electron desktop UI on the exact same SQLite database.
 
 - **AI is the interface, deterministic code is the ledger:** The AI drafts proposals, prepares invoices, reconciles bank CSVs, and answers financial questions—while deterministic Node + SQLite code enforces balanced double-entry journals, monotonic invoice numbering, and cryptographic integrity.
@@ -61,6 +63,21 @@ Paste this into your MCP client configuration (choose any folder for your books�
 > **Want to try demo data inside your AI client first?** Replace `"--data-dir", "~/accounting-books"` with `"--demo"`.
 >
 > **Auditor / Read-Only Mode:** Add `"--read-only"` to `args` to omit every mutating tool from the MCP schema—ideal for daily Q&A or letting an accountant query your books safely.
+
+<details>
+<summary>Where do I paste this JSON? (Exact config file paths by AI client)</summary>
+
+| AI Client | Config File Path |
+|---|---|
+| **Claude Desktop (macOS)** | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| **Claude Desktop (Windows)** | `%APPDATA%\Claude\claude_desktop_config.json` |
+| **Google Antigravity / Gemini CLI** | `~/.gemini/settings.json` (or Antigravity → MCP Servers → Edit config) |
+| **Cursor** | `~/.cursor/mcp.json` |
+| **Claude Code (CLI)** | Run `claude mcp add accounting -- npx -y business-records-desk-mcp --data-dir ~/accounting-books` |
+
+Restart your AI client after saving, then ask: *"Open my accounting analytics dashboard"* or *"Set up my workspace."*
+
+</details>
 
 <details>
 <summary>Or run from source (git clone)</summary>
