@@ -31,22 +31,39 @@ const html = `<!doctype html>
 <title>Accounting Analytics Dashboard</title>
 <style>
   :root {
-    --bg: var(--color-background-primary, #0b1220);
-    --card: var(--color-background-secondary, #111a2e);
-    --border: var(--color-border-primary, rgba(148, 163, 184, 0.2));
-    --text: var(--color-text-primary, #f1f5f9);
-    --muted: var(--color-text-secondary, #94a3b8);
-    --accent: #14b8a6;
+    --bg: #F5F2EB;
+    --card: #FFFFFF;
+    --card-subtle: #FAF9F5;
+    --border: #DDD8CE;
+    --text: #141413;
+    --muted: #57534E;
+    --accent: #15803D;
+    --accent-ink: #FFFFFF;
+    --active-bg: #141413;
+    --active-ink: #FFFFFF;
+  }
+  html[data-theme="dark"] {
+    --bg: #111214;
+    --card: #1A1C20;
+    --card-subtle: #16181C;
+    --border: #2C3038;
+    --text: #F8FAFC;
+    --muted: #9CA3AF;
+    --accent: #22C55E;
+    --accent-ink: #052E16;
+    --active-bg: #F8FAFC;
+    --active-ink: #111214;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    padding: 16px;
+    padding: 18px 20px;
     background: var(--bg);
     color: var(--text);
-    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif);
     font-size: 13px;
     line-height: 1.45;
+    font-variant-numeric: tabular-nums;
   }
   .topbar {
     display: flex;
@@ -77,8 +94,8 @@ const html = `<!doctype html>
     cursor: pointer;
     transition: border-color 140ms ease, background-color 140ms ease;
   }
-  button:hover { border-color: var(--accent); }
-  button.active { background: var(--accent); color: #042f2e; border-color: var(--accent); font-weight: 600; }
+  button:hover { border-color: var(--text); }
+  button.active { background: var(--active-bg); color: var(--active-ink); border-color: var(--active-bg); font-weight: 600; }
   .kpis {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
@@ -176,7 +193,7 @@ const html = `<!doctype html>
 
   <div class="grid">
     <div class="card"><h2>Receivables Aging</h2><div class="chart" id="chart-aging"></div></div>
-    <div class="card"><h2>India Tax Thresholds (GST ₹20L · 44ADA ₹75L)</h2><div class="chart" id="chart-gauge"></div></div>
+    <div class="card"><h2 id="gauge-title">Business Health &amp; Tax Thresholds</h2><div class="chart" id="chart-gauge"></div></div>
   </div>
 
   <div class="card">

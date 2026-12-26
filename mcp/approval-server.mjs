@@ -162,21 +162,21 @@ export class LocalApprovalManager {
 
     if (req.method === "GET" && !sub) {
       const pdfEmbed = entry.pdfBase64
-        ? `<section><h3>PDF Preview</h3><iframe src="/approve/${esc(token)}/pdf" style="width:100%;height:520px;border:1px solid #cbd5e1;border-radius:6px;"></iframe></section>`
+        ? `<section style="margin-top:18px;"><h3 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:#57534E;margin:0 0 8px;">PDF Preview</h3><iframe src="/approve/${esc(token)}/pdf" style="width:100%;height:520px;border:1px solid #DDD8CE;border-radius:8px;background:#FFFFFF;"></iframe></section>`
         : "";
       const body =
         entry.status !== "pending"
           ? `<p><strong>Status:</strong> ${esc(entry.status)}</p><pre>${esc(JSON.stringify(entry.result || entry.error, null, 2))}</pre>`
-          : `<pre style="background:#f8fafc;border:1px solid #cbd5e1;padding:12px;border-radius:6px;overflow:auto;max-height:260px;font-size:12px;">${esc(JSON.stringify(entry.summary, null, 2))}</pre>
+          : `<pre style="background:#FAF9F5;border:1px solid #DDD8CE;padding:14px 16px;border-radius:8px;overflow:auto;max-height:260px;font-size:12.5px;line-height:1.5;color:#141413;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${esc(JSON.stringify(entry.summary, null, 2))}</pre>
              ${pdfEmbed}
-             <form method="POST" action="/approve/${esc(token)}/decide" style="margin-top:16px;display:flex;gap:12px;">
+             <form method="POST" action="/approve/${esc(token)}/decide" style="margin-top:20px;display:flex;gap:12px;align-items:center;">
                <input type="hidden" name="csrf" value="${esc(entry.csrf)}">
-               <button type="submit" name="decision" value="approve" style="background:#0f766e;color:#fff;border:0;padding:10px 18px;border-radius:6px;font-weight:600;cursor:pointer;">Approve &amp; Execute</button>
-               <button type="submit" name="decision" value="reject" style="background:#b91c1c;color:#fff;border:0;padding:10px 18px;border-radius:6px;font-weight:600;cursor:pointer;">Reject</button>
+               <button type="submit" name="decision" value="approve" style="background:#15803D;color:#FFFFFF;border:0;padding:11px 20px;border-radius:7px;font-weight:600;font-size:13.5px;cursor:pointer;">Approve &amp; Execute</button>
+               <button type="submit" name="decision" value="reject" style="background:#FFFFFF;color:#B91C1C;border:1px solid #FCA5A5;padding:10px 18px;border-radius:7px;font-weight:600;font-size:13.5px;cursor:pointer;">Reject</button>
              </form>`;
       res.writeHead(200, { ...baseHeaders, "Content-Type": "text/html; charset=utf-8" });
       return res.end(
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(entry.title)}</title></head><body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:860px;margin:28px auto;padding:0 16px;color:#0f172a;"><h2>${esc(entry.title)}</h2><p style="color:#475569;">Review every detail carefully before approving. Expires at ${esc(new Date(entry.expiresAt).toISOString())}.</p>${body}</body></html>`,
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(entry.title)}</title></head><body style="margin:0;padding:36px 16px;background:#F5F2EB;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif;color:#141413;"><main style="max-width:860px;margin:0 auto;background:#FFFFFF;border:1px solid #DDD8CE;border-radius:12px;padding:28px 32px;box-shadow:0 12px 32px rgba(20,20,19,0.06);"><div style="font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#57534E;margin-bottom:6px;">Local 127.0.0.1 Approval Gate · Single-Use Token</div><h2 style="margin:0 0 8px;font-size:24px;letter-spacing:-0.02em;">${esc(entry.title)}</h2><p style="margin:0 0 18px;color:#57534E;font-size:13.5px;">Review every detail carefully before approving. Expires at ${esc(new Date(entry.expiresAt).toISOString())}.</p>${body}</main></body></html>`,
       );
     }
 

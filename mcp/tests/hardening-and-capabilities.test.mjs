@@ -388,12 +388,15 @@ test("CLI --demo launches a seeded synthetic workspace ready for analytics_dashb
   const wsRes = await client.callTool({ name: "workspace_status", arguments: {} });
   const ws = JSON.parse(wsRes.content[0].text);
   assert.equal(ws.clients, 3);
-  assert.equal(ws.invoices, 4);
-  assert.equal(ws.expenses, 3);
+  assert.equal(ws.invoices, 5);
+  assert.equal(ws.expenses, 4);
 
   const dash = await client.callTool({ name: "analytics_dashboard", arguments: {} });
   assert.equal(Boolean(dash.isError), false);
-  assert.match(dash.structuredContent.meta.business, /Northstar Studio/);
+  assert.match(dash.structuredContent.meta.business, /Northstar Studio LLC/);
+  assert.equal(dash.structuredContent.meta.base_currency, "USD");
+  assert.equal(dash.structuredContent.meta.tax_jurisdiction, "US");
+  assert.equal(dash.structuredContent.thresholds.gauges[0].name, "Net Margin");
   assert.ok(dash.structuredContent.kpis.revenue > 0);
   assert.equal(dash.structuredContent.kpis.open_invoices_count, 2);
 
@@ -401,4 +404,22 @@ test("CLI --demo launches a seeded synthetic workspace ready for analytics_dashb
   const integrity = JSON.parse(integrityRes.content[0].text);
   assert.equal(integrity.ok, true);
   assert.equal(integrity.journal_net_sum, "0");
+});
+
+test("CLI --demo --country IN launches the India INR demo with GST/44ADA gauges", async (t) => {
+  const client = new Client({ name: "demo-in-test", version: "1.0.0" }, { capabilities: {} });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve("bin/cli.mjs"), "--demo", "--country", "IN"],
+      stderr: "pipe",
+    }),
+  );
+  t.after(() => client.close());
+
+  const dash = await client.callTool({ name: "analytics_dashboard", arguments: {} });
+  assert.equal(Boolean(dash.isError), false);
+  assert.equal(dash.structuredContent.meta.base_currency, "INR");
+  assert.equal(dash.structuredContent.meta.tax_jurisdiction, "IN");
+  assert.equal(dash.structuredContent.thresholds.gauges[0].name, "GST ₹20L");
 });

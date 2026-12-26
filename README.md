@@ -22,7 +22,7 @@ Ask your AI *"Open my accounting analytics dashboard"* (or launch **Accounting A
 
 ![Interactive Apache ECharts Analytics Dashboard with synthetic demo data](docs/screenshots/analytics-dashboard.png)
 
-- **6 live charts:** Monthly Revenue vs. OPEX & Net Profit, Money-Flow Sankey (Clients → Revenue → OPEX / Profit), Client Profitability, Expense Breakdown, Receivables Aging, and India Tax Thresholds (GST ₹20L & 44ADA ₹75L).
+- **6 live charts:** Monthly Revenue vs. OPEX & Net Profit, Money-Flow Sankey (Clients → Revenue → OPEX / Profit), Client Profitability, Expense Breakdown, Receivables Aging, and **Jurisdiction-Aware Health & Threshold Gauges** (US: Net Margin & Collections; India: GST ₹20L & 44ADA ₹75L; UK/UAE: VAT registration thresholds).
 - **Interactive controls:** Toggle **Accrual vs. Cash** basis live, refresh straight from SQLite, and click **Ask AI for Insights** to jump back into chat.
 
 ### Out-of-Band Human Approval (Works in Every AI Client)
@@ -39,10 +39,14 @@ Requires **Node.js 24+** — no `git clone`, no build step, no cloud account.
 
 ### Option 1: Try the Live Demo First (Fictional Sample Data)
 
-Launch a pre-seeded synthetic workspace (`Northstar Studio (Demo)`) with clients, multi-currency invoices, expenses, and interactive ECharts analytics:
+Launch a pre-seeded synthetic **US LLC (`Northstar Studio LLC · USD`)** workspace with clients, multi-currency invoices, expenses, and interactive ECharts analytics — or pass `--country IN` for the **India (`INR` · GST/TDS)** demo:
 
 ```bash
+# Default US demo (USD, calendar year)
 npx -y business-records-desk-mcp --demo
+
+# India demo (INR, FY Apr–Mar, TDS & GST thresholds)
+npx -y business-records-desk-mcp --demo --country IN
 ```
 
 ### Option 2: Connect to Claude Desktop, Antigravity, Gemini CLI, or Cursor
@@ -123,6 +127,7 @@ node mcp/bin/cli.mjs --demo
 - **Full business lifecycle via MCP (60+ tools):** Clients, projects, multi-currency proposal drafts & signing, invoice drafts/holds/issuance/corrections/cancellations, numbered credit notes, partial payments + wire-fee splits, TDS/withholding + certificate tracking, expenses & client/project allocations, billable expenses, vendor bills, subscriptions, fixed assets & depreciation, owner drawings/reimbursements, and recurring billing plans.
 - **Deterministic financial statements:** Server-computed Profit & Loss (accrual & cash), Balance Sheet (`Assets = Liabilities + Equity`), AR Aging buckets, Client & Project Profitability, and a pure-Node **Accountant ZIP Pack** (CSVs, JSONs, and cleanly renamed linked PDFs).
 - **Pluggable country tax packs (`tax-packs/`):** Ships with **India (`in-fy2026-27`)**, **US (`us-2026`)**, **UK (`uk-2026-27`)**, and **UAE (`ae-2026`)**. Community PRs for additional countries are welcome!
+- **Clear scope boundary:** Business Records Desk is a **deterministic double-entry bookkeeping and CPA/CA-ready records engine** — not a payroll processor (W-2/PF) or direct IRS/GST e-filing portal. It keeps your books balanced, audit-hashed, and ready for 1-click CPA/CA handoff.
 - **Headless Chrome PDF engine:** Deterministic A4 invoice PDF generation without requiring Electron.
 - **Optional Desktop App:** Launch `npm run desktop` to inspect the exact same workspace visually in Electron.
 

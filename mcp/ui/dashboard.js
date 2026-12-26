@@ -25,7 +25,7 @@ echarts.use([
 const app = new App({ name: "Accounting Analytics", version: "1.0.0" }, {});
 const charts = new Map();
 let currentData = null;
-let currentTheme = "dark";
+let currentTheme = "light";
 
 const SYMBOLS = { INR: "₹", USD: "$", EUR: "€", GBP: "£", AED: "AED ", CAD: "CA$", AUD: "A$", SGD: "S$" };
 
@@ -48,19 +48,19 @@ function fmtMoney(val, curr = "INR") {
 }
 
 function getPalette() {
-  const isDark = currentTheme !== "light";
+  const isDark = currentTheme === "dark";
   return {
-    text: isDark ? "#e2e8f0" : "#1e293b",
-    muted: isDark ? "#94a3b8" : "#64748b",
-    grid: isDark ? "rgba(148,163,184,0.14)" : "rgba(15,23,42,0.08)",
-    tooltipBg: isDark ? "#0f172a" : "#ffffff",
-    tooltipBorder: isDark ? "#334155" : "#cbd5e1",
-    revenue: "#14b8a6",
-    expense: "#f97316",
-    profit: "#38bdf8",
-    gold: "#eab308",
-    danger: "#ef4444",
-    purple: "#a78bfa",
+    text: isDark ? "#F8FAFC" : "#141413",
+    muted: isDark ? "#9CA3AF" : "#57534E",
+    grid: isDark ? "rgba(255,255,255,0.10)" : "#E7E2D8",
+    tooltipBg: isDark ? "#1A1C20" : "#FFFFFF",
+    tooltipBorder: isDark ? "#2C3038" : "#DDD8CE",
+    revenue: isDark ? "#22C55E" : "#15803D",
+    expense: isDark ? "#F97316" : "#C2410C",
+    profit: isDark ? "#60A5FA" : "#1D4ED8",
+    gold: isDark ? "#EAB308" : "#B45309",
+    danger: isDark ? "#EF4444" : "#B91C1C",
+    purple: isDark ? "#A78BFA" : "#4F46E5",
   };
 }
 
@@ -266,12 +266,20 @@ function renderDashboard(data) {
     ],
   });
 
-  // 6. Threshold Gauge (GST 20L / 44ADA 75L) & 90-Day Forecast Bar
+  // 6. Jurisdiction-Aware Gauges (India GST/44ADA, UK/UAE VAT, US/Global Health)
+  const gaugeTitleEl = document.getElementById("gauge-title");
+  if (gaugeTitleEl && thresholds.title) gaugeTitleEl.textContent = thresholds.title;
+  const g1 = thresholds.gauges?.[0] || { name: "GST ₹20L", value: Number((thresholds.gst_percent || 0).toFixed(1)), warnAt: 75, tone: "revenue" };
+  const g2 = thresholds.gauges?.[1] || { name: "44ADA ₹75L", value: Number((thresholds.ada_percent || 0).toFixed(1)), warnAt: 85, tone: "profit" };
+  const toneColor = (g) => {
+    if (g.warnAt != null && g.value >= g.warnAt) return pal.danger;
+    return g.tone === "profit" ? pal.profit : pal.revenue;
+  };
   mountChart("chart-gauge", {
     tooltip: commonTooltip,
     series: [
       {
-        name: "GST ₹20L",
+        name: g1.name,
         type: "gauge",
         center: ["28%", "58%"],
         radius: "78%",
@@ -279,7 +287,7 @@ function renderDashboard(data) {
         endAngle: -20,
         min: 0,
         max: 100,
-        progress: { show: true, width: 10, itemStyle: { color: thresholds.gst_percent >= 75 ? pal.danger : pal.revenue } },
+        progress: { show: true, width: 10, itemStyle: { color: toneColor(g1) } },
         axisLine: { lineStyle: { width: 10, color: [[1, pal.grid]] } },
         axisTick: { show: false },
         splitLine: { show: false },
@@ -287,10 +295,10 @@ function renderDashboard(data) {
         pointer: { show: false },
         title: { offsetCenter: [0, "34%"], color: pal.muted, fontSize: 11 },
         detail: { valueAnimation: true, offsetCenter: [0, "-4%"], fontSize: 18, color: pal.text, formatter: "{value}%" },
-        data: [{ value: Number(thresholds.gst_percent.toFixed(1)), name: "GST ₹20L" }],
+        data: [{ value: g1.value, name: g1.name }],
       },
       {
-        name: "44ADA ₹75L",
+        name: g2.name,
         type: "gauge",
         center: ["72%", "58%"],
         radius: "78%",
@@ -298,7 +306,7 @@ function renderDashboard(data) {
         endAngle: -20,
         min: 0,
         max: 100,
-        progress: { show: true, width: 10, itemStyle: { color: pal.profit } },
+        progress: { show: true, width: 10, itemStyle: { color: toneColor(g2) } },
         axisLine: { lineStyle: { width: 10, color: [[1, pal.grid]] } },
         axisTick: { show: false },
         splitLine: { show: false },
@@ -306,7 +314,7 @@ function renderDashboard(data) {
         pointer: { show: false },
         title: { offsetCenter: [0, "34%"], color: pal.muted, fontSize: 11 },
         detail: { valueAnimation: true, offsetCenter: [0, "-4%"], fontSize: 18, color: pal.text, formatter: "{value}%" },
-        data: [{ value: Number(thresholds.ada_percent.toFixed(1)), name: "44ADA ₹75L" }],
+        data: [{ value: g2.value, name: g2.name }],
       },
     ],
   });

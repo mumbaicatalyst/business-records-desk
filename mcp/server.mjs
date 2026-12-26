@@ -121,7 +121,7 @@ const changes = (fields) =>
     .refine((x) => Object.keys(x).length > 0, "Provide at least one change.");
 const result = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 export async function ensureDemoSeeded() {
-  await seedDemoWorkspace(api);
+  await seedDemoWorkspace(api, { country: process.env.BRD_DEMO_COUNTRY || "US" });
 }
 
 export function createServer({ readOnly = READ_ONLY_MODE } = {}) {
