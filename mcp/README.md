@@ -2,17 +2,17 @@
 
 Model Context Protocol (MCP) server and interactive **Apache ECharts MCP App** for Business Records Desk.
 
-## Quick Run
+## Quick Run (`npx`)
 
 ```bash
 # Try a pre-seeded synthetic demo workspace
-node bin/cli.mjs --demo
+npx -y business-records-desk-mcp --demo
 
 # Run against your own persistent local folder (auto-created if missing)
-node bin/cli.mjs --data-dir ~/accounting-books
+npx -y business-records-desk-mcp --data-dir ~/accounting-books
 
 # Read-only auditor mode (omits all mutating tools)
-node bin/cli.mjs --data-dir ~/accounting-books --read-only
+npx -y business-records-desk-mcp --data-dir ~/accounting-books --read-only
 ```
 
 ## Environment Variables

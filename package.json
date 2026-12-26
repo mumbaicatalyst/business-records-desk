@@ -1,19 +1,74 @@
 {
-  "name": "business-records-desk",
-  "private": true,
+  "name": "business-records-desk-mcp",
   "version": "0.4.0",
   "description": "Local-first deterministic double-entry accounting MCP server, Apache ECharts analytics, and desktop app",
   "author": "Business Records Desk contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mumbaicatalyst/business-records-desk.git"
+  },
+  "homepage": "https://github.com/mumbaicatalyst/business-records-desk#readme",
+  "bugs": {
+    "url": "https://github.com/mumbaicatalyst/business-records-desk/issues"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "mcp-app",
+    "accounting",
+    "bookkeeping",
+    "invoicing",
+    "sqlite",
+    "echarts",
+    "claude",
+    "chatgpt",
+    "gemini",
+    "local-first"
+  ],
   "main": "electron/main.cjs",
+  "bin": {
+    "business-records-desk-mcp": "mcp/bin/cli.mjs"
+  },
   "type": "module",
+  "files": [
+    "server.mjs",
+    "app/invoice-template.html",
+    "lib/*.mjs",
+    "tax-packs/*.json",
+    "scripts/encrypted-backup.mjs",
+    "scripts/backup_local.py",
+    "scripts/restore_local.py",
+    "scripts/extract.py",
+    "scripts/depreciation.py",
+    "scripts/proposal_html.py",
+    "scripts/requirements.txt",
+    "mcp/server.mjs",
+    "mcp/http.mjs",
+    "mcp/approval-server.mjs",
+    "mcp/render-pdf.mjs",
+    "mcp/print-pdf.cjs",
+    "mcp/demo-seed.mjs",
+    "mcp/bin/cli.mjs",
+    "mcp/ui/dist/dashboard.html",
+    "mcp/README.md",
+    "mcp/AGENT.md",
+    "README.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "desktop": "electron electron/main.cjs",
     "desktop:dev": "electron electron/main.cjs",
-    "desktop:dist": "electron-builder"
+    "desktop:dist": "electron-builder",
+    "prepack": "npm run build:ui --prefix mcp"
   },
   "engines": {
     "node": ">=24"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "electron": "^44.9.1",

@@ -1,5 +1,6 @@
 # Business Records Desk
 
+[![npm version](https://img.shields.io/npm/v/business-records-desk-mcp.svg)](https://www.npmjs.com/package/business-records-desk-mcp)
 [![Tests & Security](https://github.com/mumbaicatalyst/business-records-desk/actions/workflows/tests.yml/badge.svg)](https://github.com/mumbaicatalyst/business-records-desk/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
 
@@ -30,11 +31,39 @@ When you ask your AI to issue an invoice, cancel an invoice, issue a credit note
 
 ---
 
-## Quick Start (60 Seconds)
+## Quick Start (30 Seconds via `npx`)
+
+Requires **Node.js 24+** — no `git clone`, no build step, no cloud account.
 
 ### Option 1: Try the Live Demo First (Fictional Sample Data)
 
-No setup required—launch a pre-seeded synthetic workspace (`Northstar Studio (Demo)`) with clients, multi-currency invoices, expenses, and analytics:
+Launch a pre-seeded synthetic workspace (`Northstar Studio (Demo)`) with clients, multi-currency invoices, expenses, and interactive ECharts analytics:
+
+```bash
+npx -y business-records-desk-mcp --demo
+```
+
+### Option 2: Connect to Claude Desktop, Antigravity, Gemini CLI, or Cursor
+
+Paste this into your MCP client configuration (choose any folder for your books—it is created automatically on first run):
+
+```json
+{
+  "mcpServers": {
+    "accounting": {
+      "command": "npx",
+      "args": ["-y", "business-records-desk-mcp", "--data-dir", "~/accounting-books"]
+    }
+  }
+}
+```
+
+> **Want to try demo data inside your AI client first?** Replace `"--data-dir", "~/accounting-books"` with `"--demo"`.
+>
+> **Auditor / Read-Only Mode:** Add `"--read-only"` to `args` to omit every mutating tool from the MCP schema—ideal for daily Q&A or letting an accountant query your books safely.
+
+<details>
+<summary>Or run from source (git clone)</summary>
 
 ```bash
 git clone https://github.com/mumbaicatalyst/business-records-desk.git
@@ -43,26 +72,7 @@ npm ci && npm ci --prefix mcp && npm run build:ui --prefix mcp
 node mcp/bin/cli.mjs --demo
 ```
 
-### Option 2: Connect to Claude Desktop, Antigravity, Gemini CLI, or Cursor
-
-Add this to your MCP client configuration (replace `/absolute/path/to/business-records-desk` and choose any folder for your books—it will be created automatically on first run):
-
-```json
-{
-  "mcpServers": {
-    "accounting": {
-      "command": "node",
-      "args": [
-        "/absolute/path/to/business-records-desk/mcp/bin/cli.mjs",
-        "--data-dir",
-        "~/accounting-books"
-      ]
-    }
-  }
-}
-```
-
-> **Auditor / Read-Only Mode:** Add `"--read-only"` to `args` to omit every mutating tool from the MCP schema—ideal for daily Q&A or letting an accountant query your books safely.
+</details>
 
 ### Client Compatibility
 
